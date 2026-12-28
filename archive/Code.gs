@@ -55,7 +55,7 @@ function runArchive_(apply) {
       const start = Math.floor((last - (delay + 3) * HOUR) / 1000);
       const end = Math.floor((now - delay * HOUR) / 1000) + 1;
       const q = 'in:inbox -is:starred after:' + start + ' before:' + end +
-        ' {subject:code subject:passcode subject:sign subject:login subject:signin subject:signon subject:device subject:authentication subject:security subject:verify subject:claude subject:colgate subject:"new text message" from:noreply-accounts@google.com}';
+        ' {subject:code subject:passcode subject:sign subject:login subject:signin subject:signon subject:device subject:authentication subject:security subject:verify subject:claude subject:colgate subject:"new text message" from:noreply-accounts@google.com from:noreply-maps-timeline@google.com}';
       queries.push(q);
     }
     // First pass checks the current inbox. Later runs pick up new GitHub mail hourly.
@@ -122,11 +122,22 @@ function gmailCall_(operation) {
   }
 }
 
+// Explicit incident language takes precedence over all code and sign-in matches.
+function incident_(text) {
+  const t = text.replace(/\s+/g, ' ').replace(/&#39;|’/g, "'");
+  return /\b(?:unusual|suspicious|unauthorized) (?:activity|access|sign[ -]?in|log[ -]?in)/.test(t) ||
+    /\bwe(?:'ve| have)? (?:temporarily )?blocked\b/.test(t) ||
+    /\b(?:blocked|failed|denied) (?:sign[ -]?in|log[ -]?in)/.test(t) ||
+    /\b(?:sign[ -]?in|log[ -]?in)(?: attempt)? (?:was |is |has been )?(?:blocked|failed|denied)/.test(t) ||
+    /\b(?:account (?:was |is |has been )?(?:temporarily )?(?:locked|compromised)|locked your account)\b/.test(t);
+}
+
 function kind_(from, subject, snippet) {
   const a = (from.match(/<([^<>]+)>\s*$/) || [null, from])[1].trim().toLowerCase();
   const s = subject.trim().toLowerCase().replace(/[‐‑–—]/g, '-');
-  const h = snippet.toLowerCase().replace(/&#39;|’/g, "'").replace(/[‐‑–—]/g, '-');
+  const h = snippet.toLowerCase().replace(/[‐‑–—]/g, '-');
   if (/^(re|fwd?|aw):|unusual|suspicious|breach|compromised|blocked|fraud|failed|denied|action (required|needed)|recover|password (reset|change)|passkey|security key|signed you out/.test(s)) return '';
+  if (incident_(s) || incident_(h)) return '';
   const sms = a === 'voice-noreply@google.com' || a.endsWith('@txt.voice.google.com');
   const code = /(?:verification|one[ -]time|security|login|log in|sign[ -]?in|confirmation|authentication|access|temporary|verify|profile|email) (?:pass ?)?code\b|\bpasscode\b|log in with code|never ask you for this code/;
   if (sms && /^new text message/.test(s)) {
@@ -140,7 +151,6 @@ function kind_(from, subject, snippet) {
       (a === 'noreply@colgate.com' && s === 'connect with colgate connect in one click') ||
       (a === 'noreply@molinahealthcare.com' && s.endsWith('new authentication request') && code.test(h)) ||
       (a === 'security@mail.instagram.com' && s === 'verify your profile' && h.includes('following code'))) return 'codes';
-  if (/unusual activity|suspicious activity|we blocked|sign-in was blocked|failed (?:login|sign-in)|account (?:was |is )?locked/.test(h)) return '';
   if (a === 'noreply-accounts@google.com' && s.startsWith('you shared some google account data with ') && h.includes('you used sign in with google')) return 'logins';
   if (/^security alert$/.test(s)) {
     return (a === 'no-reply@accounts.google.com' && /new sign-in/.test(h)) ||
@@ -169,6 +179,11 @@ function checkRules_() {
     ['no-reply@accounts.google.com', 'Security alert', 'A new sign-in on desktop', 'logins'],
     ['no-reply@accounts.google.com', 'Security alert', 'New passkey added', ''],
     ['voice-noreply@google.com', 'New text message from sample', 'Your verification code is private', 'codes'],
+    ['voice-noreply@google.com', 'New text message from sample', 'Your code is 123456. Your account is locked.', ''],
+    ['alerts@example.com', 'Your verification code', 'We blocked a suspicious sign-in', ''],
+    ['alerts@example.com', 'Your verification code', 'If you did not request this code, ignore this email.', 'codes'],
+    ['noreply-maps-timeline@google.com', 'Your Timeline', 'You recently signed into a new smartphone', 'logins'],
+    ['noreply-maps-timeline@google.com', 'Your Timeline', 'Your monthly summary is ready', ''],
     ['voice-noreply@google.com', 'New text message from sample', 'Can you call tomorrow?', ''],
     ['support@example.com', 'Re: Verification code', '', ''],
     ['orders@example.com', 'Your gift card code', '', ''],
@@ -183,5 +198,5 @@ function checkRules_() {
     if (github_('Example <notifications@github.com>', sender, 'example-owner') !== want) throw Error('GitHub author check failed');
   }
   if (github_('other@example.com','example-owner','example-owner')) throw Error('GitHub sender check failed');
-  console.log('Passed 11 classification, 4 age and 6 GitHub checks');
+  console.log('Passed ' + cases.length + ' classification, 4 age and 6 GitHub checks');
 }

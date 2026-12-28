@@ -10,7 +10,7 @@ Check [the tested revisions](status.md) first. Pick the mail release and updater
 ## Publish an update
 
 1. Review changes to both mail projects since the installed commit. Run [both offline suites](../README.md#test-and-maintain) on the exact revision in a clean working tree. The updater does not run the tests. Check that any necessary private settings already exist in Google.
-2. Push the reviewed commit. Copy its full lowercase SHA with `git rev-parse HEAD`. Create a **lightweight** tag pointing directly to that commit. Use a new, higher version such as `v1.0.1`. For example, run `git tag --no-sign v1.0.1 HEAD` followed by `git push origin refs/tags/v1.0.1`.
+2. Push the reviewed commit. Copy its full lowercase SHA with `git rev-parse HEAD`. Check that **Offline tests** passed for that exact commit in **Actions**. The release publisher checks CI manually. The Google updater has no CI check. Create a **lightweight** tag pointing directly to that commit. Use a new, higher version such as `v1.0.2`. For example, run `git tag --no-sign v1.0.2 HEAD` followed by `git push origin refs/tags/v1.0.2`.
 3. As the repository owner, [create a release](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository) for that tag. Include exactly one line like the following in the release notes, replacing the example with the real 40-character SHA. Use plain text without backticks or list markers.
 
    ```text

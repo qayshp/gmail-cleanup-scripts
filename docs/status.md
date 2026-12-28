@@ -18,7 +18,7 @@ Tests run against the **working tree**. If it differs from `origin/main`, record
 
 ## Verified checkpoint · 2026-12-27 Pacific time
 
-The only remote branch was `main`. No issues, pull requests or additional releases were found. The revisions below identify the implementation tested, so later documentation commits need no new release.
+The only remote branch was `main`. No open issues or pull requests were found. The revisions below identify the implementation tested, so later documentation commits need no new release.
 
 | Component | Evidence | Limits |
 | --- | --- | --- |
@@ -35,20 +35,17 @@ git diff --exit-code v1.0.0 cbfde00 -- archive spam
 git diff --stat v1.0.0 cbfde00 -- sync
 ```
 
+## Changes since v1.0.0
+
+- [Archive rules](maintenance.md#archive-logic) now keep recognized incident warnings visible even in code messages. The searches include the Maps Timeline sender for new-device notices with generic subjects. This change leaves existing checkpoints in place. It does not restore or rescan older mail.
+- The [mail tests](../test/cleanup.test.mjs) turn a one-off simulation at `cbfde00` into regression coverage for three search windows, duplicate IDs, multiple pages and interrupted scans. They also check that an incomplete Spam listing preserves timers and that a retry can finish. No Spam code, delay, permission or updater change is needed.
+- The first [GitHub Actions run](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52215211587) passed on `3c39286` with the previous suites. The workflow tests pushes and pull requests. The updater requires a [stable release](deployment.md#publish-an-update) published by the owner.
+
 ## Where to continue
 
-The current design keeps inbox decisions per message, limits early deletion to [six templates](maintenance.md#the-six-campaigns) and gives the owner control over [release publication](deployment.md#publish-an-update). No further feature or release is scheduled here.
+The release candidate passed 27 tests locally on Windows with Node.js 24.18.0. The new warning and search cases failed against the previous archive code and passed after the fixes. Simulated results establish query construction and message handling. They cannot demonstrate Gmail's live search behavior.
 
-**Next verification for an authorized maintainer.** At the next approved release, check **Executions** for a time-driven `syncRelease` with the new version. A deferred run can also show Completed. Confirm the saved SHA, an empty `previewSync` change list and both mail summaries. Avoid publishing a release just to exercise this path.
-
-**Suggested offline work, pending prioritization**
-
-| Question | Where to start | Evidence needed |
-| --- | --- | --- |
-| Should warning text override a code-like subject? | [Archive classifier](../archive/Code.gs) · `kind_` | A synthetic “Your verification code” with “We blocked a suspicious sign-in” returns `codes`. Decide the intended outcome and test it alongside an ordinary code and a blocked login. |
-| Can the search find every intended example? | [Archive query](maintenance.md#archive-logic) and [mail fake](../test/cleanup.test.mjs) | Add regression tests for the search terms, three windows, pagination and failure recovery. Keep Gmail search semantics separate from the simulated API. |
-
-An additional one-off simulation at `cbfde00` passed for all three archive queries with a checkpoint one hour old. Two pages per query with repeated IDs produced one action per ID. A failed second page left both checkpoints unchanged and caused no writes. These cases are outside the 22 committed tests. The simulation did not evaluate Gmail's search language.
+**Next verification for an authorized maintainer.** Confirm CI for the release commit. After publication, check **Executions** for a time-driven `syncRelease` with the new version and only `archive` changed. A deferred run can also show Completed. Confirm the saved SHA, an empty `previewSync` change list, the mail previews and both scheduled mail summaries.
 
 ## What requires private access
 

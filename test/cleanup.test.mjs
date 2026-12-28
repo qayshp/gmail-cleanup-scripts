@@ -84,6 +84,119 @@ test('both built-in test sets pass and both projects reject a different mailbox'
   }
 });
 
+test('archive searches both age windows and resumes from separate checkpoints with overlap', () => {
+  const { app, state, data, api } = load('archive');
+  const queries = [];
+  api.list = (_, { q }) => { queries.push(q); return {}; };
+  const seconds = ms => Math.floor(ms / 1000);
+  const scope = 'in:inbox -is:starred ';
+  const github = scope + 'from:notifications@github.com';
+  function checkSearches(last, git) {
+    assert.equal(queries.length, 3);
+    assert.ok(queries.includes(git ? github + ' after:' + seconds(git - 3 * hour) : github));
+    for (const delay of [24, 72]) {
+      const after = seconds(last - (delay + 3) * hour);
+      const before = seconds(state.now - delay * hour) + 1;
+      const prefix = scope + 'after:' + after + ' before:' + before + ' {';
+      const q = queries.find(query => query.startsWith(prefix));
+      assert.ok(q?.endsWith('}'), 'missing search for ' + delay + ' hours');
+      const terms = new Set(q.slice(prefix.length, -1).match(/subject:"[^"]+"|\S+/g));
+      for (const subject of ['code', 'passcode', 'sign', 'login', 'signin', 'signon', 'device',
+        'authentication', 'security', 'verify', 'claude', 'colgate', '"new text message"']) {
+        assert.ok(terms.has('subject:' + subject), subject);
+      }
+      assert.ok(terms.has('from:noreply-accounts@google.com'));
+      assert.ok(terms.has('from:noreply-maps-timeline@google.com'));
+    }
+    queries.length = 0;
+  }
+  app.preview();
+  checkSearches(start - week);
+  assert.equal(data.lastSuccess, undefined);
+  assert.equal(data.githubSuccess, undefined);
+  data.lastSuccess = String(start - 9 * hour + 700);
+  data.githubSuccess = String(start - 2 * hour + 800);
+  state.now += 900;
+  app.archiveExpired();
+  checkSearches(start - 9 * hour + 700, start - 2 * hour + 800);
+  assert.equal(data.lastSuccess, String(state.now));
+  assert.equal(data.githubSuccess, String(state.now));
+});
+
+test('archive follows each search to the last page and reads overlapping IDs once', () => {
+  const maps = mail('maps', 'Your Timeline settings', 72 * hour, 'noreply-maps-timeline@google.com');
+  maps.snippet = 'You recently signed into a new smartphone.';
+  const { app, api, state } = load('archive', [
+    mail('code', 'Your verification code', 24 * hour), maps,
+    mail('bot', 'Build', 0, 'notifications@github.com', 'demo[bot]'),
+  ]);
+  const reads = [];
+  const get = api.get;
+  api.get = (user, id) => { reads.push(id); return get(user, id); };
+  const lastPages = [];
+  const loginWindow = 'before:' + ((start - 72 * hour) / 1000 + 1);
+  api.list = (_, { q, pageToken }) => {
+    const id = q.includes('from:notifications@github.com') ? 'bot' :
+      q.includes(loginWindow) ? 'maps' : 'code';
+    if (!pageToken) return { messages: [{ id: 'code' }], nextPageToken: 'next-' + id };
+    assert.equal(pageToken, 'next-' + id);
+    lastPages.push(id);
+    return { messages: [{ id }] };
+  };
+  app.archiveExpired();
+  assert.deepEqual(lastPages.sort(), ['bot', 'code', 'maps']);
+  assert.deepEqual(reads.sort(), ['bot', 'code', 'maps']);
+  assert.deepEqual(state.modified.sort(), ['bot', 'code', 'maps']);
+});
+
+test('a failed final GitHub page leaves all archive candidates and checkpoints untouched', () => {
+  const { app, api, state, data } = load('archive', [mail('code', 'Your verification code', 24 * hour)]);
+  data.lastSuccess = String(start - hour);
+  data.githubSuccess = String(start - 2 * hour);
+  const before = { ...data };
+  api.list = (_, { q, pageToken }) => {
+    if (pageToken === 'last') throw Error('page failed');
+    if (q.includes('from:notifications@github.com')) return { nextPageToken: 'last' };
+    return { messages: [{ id: 'code' }] };
+  };
+  assert.throws(() => app.archiveExpired(), /page failed/);
+  assert.deepEqual(state.modified, []);
+  assert.deepEqual(data, before);
+});
+
+test('incident warnings override codes, forwarded texts and routine sign-ins', () => {
+  const code = 'Your verification code';
+  const voice = 'voice-noreply@google.com';
+  const sms = 'New text message from sample';
+  const rows = [
+    ['blocked', code, 'We blocked a suspicious sign-in.'],
+    ['failed', code, 'Your login attempt failed.'],
+    ['locked', code, 'Your account was locked.'],
+    ['locked-active', code, 'We temporarily locked your account.'],
+    ['locked-space', code, 'Account\u00a0locked.'],
+    ['blocked-contraction', code, 'We’ve blocked an attempt to sign in to your account.'],
+    ['compromised', code, 'Your account has been compromised.'],
+    ['unauthorized', code, 'We detected unauthorized access to your account.'],
+    ['unusual', code, 'Unusual activity detected.'],
+    ['suspicious', code, 'Suspicious sign‑in detected.'],
+    ['sms-warning', sms, 'Your code is 123456. Failed login attempt.', voice],
+    ['login-warning', 'New sign-in', 'Sign-in was blocked.'],
+    ['ordinary', code, 'If you didn’t request this code, ignore this email.'],
+    ['sms-code', sms, 'Your verification code is 123456.', voice],
+    ['login', 'New sign-in', 'You signed in on a new device.'],
+  ].map(([id, subject, snippet, sender]) => ({
+    ...mail(id, subject, 72 * hour, sender), snippet,
+  }));
+  const { app, state } = load('archive', rows);
+  app.preview();
+  assert.deepEqual(state.modified, []);
+  app.archiveExpired();
+  assert.deepEqual(state.modified.sort(), ['login', 'ordinary', 'sms-code']);
+  for (const m of rows.filter(m => !state.modified.includes(m.id))) {
+    assert.deepEqual(m.labelIds, ['INBOX', 'UNREAD']);
+  }
+});
+
 test('archive respects exact ages, stars, read status, and manual restores', () => {
   const code = mail('code', 'Your verification code', 24 * hour - 1);
   const login = mail('login', 'New login from demo', 72 * hour - 1);
@@ -130,6 +243,29 @@ test('seven days start at observation, preview is inert, deletion is direct and 
   app.cleanSpam();
   assert.deepEqual(state.deleted, ['sample']);
   assert.deepEqual(state.modified, []);
+});
+
+test('an incomplete Spam listing cannot prune timers or delete first-page matches', () => {
+  const { app, api, state, data } = load('spam', [spam('first'), spam('last')]);
+  app.cleanSpam();
+  state.now += week;
+  const before = { ...data };
+  let fail = true;
+  api.list = (_, { q, labelIds, includeSpamTrash, pageToken }) => {
+    assert.equal(q, 'in:spam -has:attachment -is:starred');
+    assert.deepEqual([...labelIds], ['SPAM']);
+    assert.equal(includeSpamTrash, true);
+    if (!pageToken) return { messages: [{ id: 'first' }], nextPageToken: 'next' };
+    assert.equal(pageToken, 'next');
+    if (fail) throw Error('page failed');
+    return { messages: [{ id: 'first' }, { id: 'last' }] };
+  };
+  assert.throws(() => app.cleanSpam(), /page failed/);
+  assert.deepEqual(state.deleted, []);
+  assert.deepEqual(data, before);
+  fail = false;
+  app.cleanSpam();
+  assert.deepEqual(state.deleted.sort(), ['first', 'last']);
 });
 
 test('a version change restarts the entire wait', () => {

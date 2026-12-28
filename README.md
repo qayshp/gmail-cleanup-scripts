@@ -28,6 +28,7 @@ An [optional third project](docs/deployment.md) updates both mail projects from 
 
 | Mail | Earliest action |
 | --- | --- |
+| Recognized incident warnings, even when the message also contains a code or a routine sign-in notice | Leave in the inbox |
 | Recognized verification codes, including supported Google Voice forwards and sign-in links | Archive at 24 hours |
 | Recognized routine sign-in notices | Archive at 72 hours |
 | Mail from `notifications@github.com` whose `X-GitHub-Sender` is your login or a recognized `[bot]` handle | Archive on the next matching scan |
@@ -82,7 +83,9 @@ Use Node.js 20 or later from the repository root. There is no build or package i
 node --test test/cleanup.test.mjs test/sync.test.mjs
 ```
 
-For a rule change, add a matching example and a near miss, run both suites and update the relevant guide in the same change. See [AGENTS.md](AGENTS.md) for shared review and deployment rules. The offline tests do not validate Gmail search results or live authorization.
+The [GitHub Actions workflow](.github/workflows/test.yml) runs the same command on pushes and pull requests using Node.js 24 on Linux. It has read-only repository access, no Google credentials and no deployment step. [Check the results](https://github.com/qayshp/gmail-cleanup-scripts/actions/workflows/test.yml) for the exact commit before publishing a release.
+
+For a rule change, add a matching example and a near miss, run both suites and update the relevant guide in the same change. See [AGENTS.md](AGENTS.md) for shared review and deployment rules. The offline tests check the generated queries but cannot validate Gmail search results or live authorization.
 
 ## Google references
 
