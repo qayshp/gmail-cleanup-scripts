@@ -18,34 +18,45 @@ Tests run against the **working tree**. If it differs from `origin/main`, record
 
 ## Verified checkpoint · 2026-12-27 Pacific time
 
-The only remote branch was `main`. No open issues or pull requests were found. The revisions below identify the implementation tested, so later documentation commits need no new release.
+The only remote branch was `main`. No open issues or pull requests were found. Later documentation commits need no new mail release.
+
+| Component | Evidence | Limits |
+| --- | --- | --- |
+| [v1.0.1](https://github.com/qayshp/gmail-cleanup-scripts/releases/tag/v1.0.1) · [1070e06](https://github.com/qayshp/gmail-cleanup-scripts/tree/1070e06a7662a822e5312044260bb5fc13af636e) | The latest stable release came from the owner. Its source pin and lightweight tag matched. All 27 tests passed on Windows with Node.js 24.18.0 from a clean checkout and an isolated tag export. Both [branch CI](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52215605675) and [tag CI](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52216057601) passed. | Push events observed. The workflow also covers pull requests. These tests simulate Gmail and the deployment services. |
+| Private updater · manual revision `cbfde00` | The installed source and manifest matched the updater in v1.0.1. Before release, `previewSync` confirmed v1.0.0 with no pending changes. After publication, it identified only the archive project for update. | The updater never installs its own source. A preview shows planned writes and cannot confirm installation. |
+| Automatic deployment · v1.0.1 | The first hourly `syncRelease` deferred on a GitHub rate limit, leaving v1.0.0 installed. The next time-driven run updated only `archive` and logged `Verified v1.0.1`. The installed SHA and both package hashes matched the tag. The deferral counter cleared and a new `previewSync` returned an empty change list. | One private installation. No manual sync or edits to the Google projects. A scheduled check can show Completed even when it defers. |
+| Mail projects · v1.0.1 | Both previews passed. The next time-driven `archiveExpired` and `cleanSpam` runs each completed with a live summary. Archive passed 16 classification, 4 age and 6 GitHub checks. Spam passed 41 simulated checks. Each of the three projects retained one time-based trigger. Owner settings, the GitHub login, archive checkpoints and Spam records were present. | Neither scheduled run changed mail. The new classification cases and permanent deletion path were tested with synthetic messages. |
+
+To reproduce the source comparison, fetch the tags if missing. The first diff should list only `archive/Code.gs`. The second should be empty.
+
+```sh
+git fetch --no-tags origin refs/tags/v1.0.0:refs/tags/v1.0.0 refs/tags/v1.0.1:refs/tags/v1.0.1
+git diff --name-only v1.0.0 v1.0.1 -- archive spam
+git diff --exit-code cbfde00 v1.0.1 -- sync
+```
+
+## Earlier verification · 2026-12-27 Pacific time
 
 | Component | Evidence | Limits |
 | --- | --- | --- |
 | [v1.0.0](https://github.com/qayshp/gmail-cleanup-scripts/releases/tag/v1.0.0) · `b4d2932` | The lightweight tag and release pin agreed. All 19 offline tests passed from an isolated export of the tag. | Its updater predates the rate-limit fixes. |
 | [Source at cbfde00](https://github.com/qayshp/gmail-cleanup-scripts/tree/cbfde00ba9443e1be2ac3e60a94edf5b8d26a22e) | All 22 offline tests passed on Windows with Node.js 24.18.0. Both mail directories are identical to v1.0.0. | Local simulations, no hosted CI result. |
 | Mail projects · v1.0.0 | One private installation was read back after migration. Both previews passed. Later time-driven runs of `archiveExpired` and `cleanSpam` each produced a live summary. | The permanent deletion path was exercised with fake services. No seven-day deletion was demonstrated in the reviewed run. |
-| Private updater · [manual revision cbfde00](https://github.com/qayshp/gmail-cleanup-scripts/tree/cbfde00ba9443e1be2ac3e60a94edf5b8d26a22e/sync) | The initial installation and first scheduled check used `892b31a`. After the final change, manual and time-driven `syncRelease` runs both reported `Already installed v1.0.0`. | The unchanged-tag check skips file comparison. The final revision has yet to be observed installing a newer release. |
-
-To reproduce the source comparison, fetch the tag if missing, then run the following. The first diff should be empty. The second should show the updater changes.
-
-```sh
-git fetch --no-tags origin refs/tags/v1.0.0:refs/tags/v1.0.0
-git diff --exit-code v1.0.0 cbfde00 -- archive spam
-git diff --stat v1.0.0 cbfde00 -- sync
-```
+| Private updater · [manual revision cbfde00](https://github.com/qayshp/gmail-cleanup-scripts/tree/cbfde00ba9443e1be2ac3e60a94edf5b8d26a22e/sync) | The initial installation and first scheduled check used `892b31a`. After the final change, manual and time-driven `syncRelease` runs both reported `Already installed v1.0.0`. | The unchanged-tag check skips file comparison. Those runs demonstrated idle polling only. |
 
 ## Changes since v1.0.0
 
 - [Archive rules](maintenance.md#archive-logic) now keep recognized incident warnings visible even in code messages. The searches include the Maps Timeline sender for new-device notices with generic subjects. This change leaves existing checkpoints in place. It does not restore or rescan older mail.
-- The [mail tests](../test/cleanup.test.mjs) turn a one-off simulation at `cbfde00` into regression coverage for three search windows, duplicate IDs, multiple pages and interrupted scans. They also check that an incomplete Spam listing preserves timers and that a retry can finish. No Spam code, delay, permission or updater change is needed.
+- The [mail tests](../test/cleanup.test.mjs) turn a one-off simulation at `cbfde00` into regression coverage for three search windows, duplicate IDs, multiple pages and interrupted scans. They also check that an incomplete Spam listing preserves timers and that a retry can finish. The Spam script, delays, permissions and installed updater stayed unchanged.
 - The first [GitHub Actions run](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52215211587) passed on `3c39286` with the previous suites. The workflow tests pushes and pull requests. The updater requires a [stable release](deployment.md#publish-an-update) published by the owner.
 
 ## Where to continue
 
-The release candidate passed 27 tests locally on Windows with Node.js 24.18.0. The new warning and search cases failed against the previous archive code and passed after the fixes. Simulated results establish query construction and message handling. They cannot demonstrate Gmail's live search behavior.
+The new warning and search cases failed against the previous archive code and passed after the fixes. Simulated results establish query construction and message handling. They cannot demonstrate Gmail's live search behavior.
 
-**Next verification for an authorized maintainer.** Confirm CI for the release commit. After publication, check **Executions** for a time-driven `syncRelease` with the new version and only `archive` changed. A deferred run can also show Completed. Confirm the saved SHA, an empty `previewSync` change list, the mail previews and both scheduled mail summaries.
+**For the next rule change**, add a representative synthetic match and a near miss. If a suitable real example is available with permission, check the [search terms and classifier](maintenance.md#archive-logic) separately. Verify the intended example reaches the rule at its age threshold and the near miss stays visible. Keep private message details out of the repository.
+
+**For the next release**, compare both mail projects to the installed version, verify CI for the exact commit and follow the [release guide](deployment.md#publish-an-update). Check the time-driven execution for the final `Verified` line. The changes list is written before any project update.
 
 ## What requires private access
 

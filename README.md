@@ -28,14 +28,14 @@ An [optional third project](docs/deployment.md) updates both mail projects from 
 
 | Mail | Earliest action |
 | --- | --- |
-| Recognized incident warnings, even when the message also contains a code or a routine sign-in notice | Leave in the inbox |
+| Recognized incident warnings in code messages, forwarded texts and sign-in notices | Leave in the inbox |
 | Recognized verification codes, including supported Google Voice forwards and sign-in links | Archive at 24 hours |
 | Recognized routine sign-in notices | Archive at 72 hours |
 | Mail from `notifications@github.com` whose `X-GitHub-Sender` is your login or a recognized `[bot]` handle | Archive on the next matching scan |
 | Mail from that address with any other or missing actor | Leave in the inbox |
 | Six specific scam templates already in Spam | Delete after at least 168 unchanged hours from first observation |
 
-Times are thresholds. The [archive searches](docs/maintenance.md#archive-logic) use moving windows and can miss older mail or unfamiliar wording. A person using AI under their own account is still identified by their account name. General newsletters, promotions, transaction alerts and false-positive reviews are outside these scripts.
+Times are thresholds. The [archive searches](docs/maintenance.md#archive-logic) use moving windows and can miss older mail or unfamiliar wording. GitHub notifications follow the sender rules alone, even if an issue title looks like a security warning. A person using AI under their own account is still identified by their account name. General newsletters, promotions, transaction alerts and false-positive reviews are outside these scripts.
 
 **Keep an inbox message** by starring it. To restore an archived message, use **Move to Inbox** and leave its cleanup label attached. **Rescue legitimate mail from Spam** with Gmail's **Not spam** action before the deadline. A star or custom label also blocks this script's deletion, but it does not stop Gmail's own Spam expiration.
 
