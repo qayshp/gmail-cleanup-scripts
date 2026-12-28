@@ -9,10 +9,20 @@ These are **two independent, private Google Apps Script projects**. Install eith
 | [Gmail Delayed Archive](archive/Code.gs) | Archives individual messages and adds a recovery label. Preserves the read state. | `gmail.modify` |
 | [Gmail Spam Cleanup - Seven Days](spam/Code.gs) | Permanently deletes individual messages from Spam after the waiting period and final checks. | Full Gmail access |
 
-**Already running both?** An [optional private updater](docs/deployment.md) can install stable GitHub releases into the two existing projects. Edit the code in Git, keep account settings in Google, and publish a reviewed release from the repository owner's account when ready. Ordinary pushes and pull requests have no effect on the running scripts.
+An [optional third project](docs/deployment.md) updates both mail projects from stable GitHub releases published by the repository owner. Ordinary pushes and pull requests leave the installed scripts alone. The updater itself is maintained manually.
 
 > [!WARNING]
 > The spam project is optional. A match deleted on day seven is **gone immediately**. There is no copy in Trash and no additional recovery period. Gmail normally deletes other mail in Spam after 30 days. Start with `preview` in each project.
+
+## Where to start
+
+| Goal | Read first |
+| --- | --- |
+| Set up a private copy | [Install from scratch](#install-from-scratch) |
+| Resume development or check what shipped | [Status, evidence and next steps](docs/status.md) → [Contributor and agent guidance](AGENTS.md) |
+| Investigate a missed message or restore mail | [Archive rules](docs/maintenance.md#archive-logic) · [Spam checks](docs/maintenance.md#spam-logic) · [Reading execution results](docs/maintenance.md#read-an-execution) |
+| Review a release or recover a deployment | [Release guide](docs/deployment.md) · [Stop or recover](docs/deployment.md#stop-or-recover) |
+| Understand data access | [Privacy notice](PRIVACY.md) |
 
 ## What the hourly runs do
 
@@ -20,11 +30,11 @@ These are **two independent, private Google Apps Script projects**. Install eith
 | --- | --- |
 | Recognized verification codes, including supported Google Voice forwards and sign-in links | Archive at 24 hours |
 | Recognized routine sign-in notices | Archive at 72 hours |
-| GitHub notifications where `X-GitHub-Sender` is your login or ends in `[bot]` | Archive on the next run |
-| GitHub notifications attributed to another person or missing an actor | Leave in the inbox |
+| Mail from `notifications@github.com` whose `X-GitHub-Sender` is your login or a recognized `[bot]` handle | Archive on the next matching scan |
+| Mail from that address with any other or missing actor | Leave in the inbox |
 | Six specific scam templates already in Spam | Delete after at least 168 unchanged hours from first observation |
 
-Times are thresholds. A message is handled on a subsequent successful run. The rules use sender, subject, and selected header or snippet patterns. They can miss unfamiliar wording. A person using AI under their own account is still identified by their account name.
+Times are thresholds. The [archive searches](docs/maintenance.md#archive-logic) use moving windows and can miss older mail or unfamiliar wording. A person using AI under their own account is still identified by their account name. General newsletters, promotions, transaction alerts and false-positive reviews are outside these scripts.
 
 **Keep an inbox message** by starring it. To restore an archived message, use **Move to Inbox** and leave its cleanup label attached. **Rescue legitimate mail from Spam** with Gmail's **Not spam** action before the deadline. A star or custom label also blocks this script's deletion, but it does not stop Gmail's own Spam expiration.
 
@@ -62,21 +72,17 @@ For the archive project only, first create these exact nested labels in Gmail. C
 2. Check the **Execution log** for the built-in checks, a summary with `live: false`, and **Execution completed**. Preview reads real mail and makes no mailbox or timer-state changes. It reports counts, so inspect your inbox or Spam manually if you need to review the actual messages.
 3. After reviewing the results, run the scheduled function from the table once. The archive function can move eligible mail immediately. The first live spam scan starts new timers. A preview never starts a timer.
 4. Open **Triggers → Add Trigger**. Select the scheduled function, **Head → Time-driven → Hour timer → Every hour**. Choose a failure notification frequency, save, and confirm a single time-based trigger. No web app deployment is required.
-5. Check **Executions** after the first scheduled run. Repeat these instructions in a separate new project if you want the other automation.
+5. Check **Executions** after the first scheduled run. Verify the correct time-driven function and a fresh [summary](docs/maintenance.md#read-an-execution) with `live: true`. Repeat these instructions in a separate new project if you want the other automation.
 
 ## Test and maintain
 
-With Node.js 20 or later, run the following from the repository root. The tests inject simulated messages, a fake clock, and in-memory Google services. They do not connect to a mailbox or require credentials.
+Use Node.js 20 or later from the repository root. There is no build or package installation. The tests use synthetic messages, a fake clock and in-memory services. They need no network or credentials.
 
 ```sh
 node --test test/cleanup.test.mjs test/sync.test.mjs
 ```
 
-See [Maintenance and recovery](docs/maintenance.md) for the six exact scam families, state keys, implementation notes, migration from the original private versions, quota handling, and rollback. [AGENTS.md](AGENTS.md) gives a future coding assistant a starting point.
-
-## Privacy
-
-See the [privacy notice](PRIVACY.md) for how the mail scripts and Mail Script Sync use Google data, what GitHub can see, and how to disconnect an installation.
+For a rule change, add a matching example and a near miss, run both suites and update the relevant guide in the same change. See [AGENTS.md](AGENTS.md) for shared review and deployment rules. The offline tests do not validate Gmail search results or live authorization.
 
 ## Google references
 

@@ -6,7 +6,7 @@ These are self-hosted Apps Script projects. Each installation runs in the Google
 
 The optional updater uses Google's permission to view and manage Apps Script projects. That permission extends to all projects accessible to the account. The supplied code reads and replaces source and manifests only in the two configured projects. It checks the source against the last installed release to avoid overwriting local changes. These projects have Gmail access, so review each release before publishing it.
 
-External requests let the updater fetch public release metadata and source files from the GitHub API and read and write projects using the Google Apps Script API. The updater sends Google authorization only to the Google API. It does not send private script contents, target IDs, email addresses, or mailbox data to GitHub. GitHub receives normal request metadata such as network addresses, public repository paths and potentially the updater's identifier in Google's user agent.
+The updater checks the release link on `github.com`, reads release metadata from `api.github.com` and downloads public source from `raw.githubusercontent.com`. It reads and writes projects using the Google Apps Script API. The updater sends Google authorization only to the Google API. It does not send private script contents, target IDs, email addresses, or mailbox data to GitHub. GitHub receives normal request metadata such as network addresses, public repository paths and potentially the updater's identifier in Google's user agent.
 
 The updater keeps project IDs, repository settings, release identifiers, and file hashes in private Script Properties. It records deployment summaries and errors in Google execution logs. Google manages authorization. The updater does not save access tokens. It does not request a Gmail permission.
 
@@ -16,7 +16,7 @@ The archive script checks mailbox identity, message labels, headers, timestamps 
 
 The optional spam script checks mailbox identity, message and thread metadata, labels, headers and message structure. It can read full messages to check for attachments. It stores account settings and message IDs with exclusions or timer records, including thread and change identifiers. Eligible messages are permanently deleted after a seven-day observation period and final checks. There is no Trash copy.
 
-Both scripts process mail within Google. Neither sends message data to the repository maintainer, GitHub, advertisers or an AI provider. Logs report checks and counts. Google may retain execution records and diagnostics. Keep project access private. Anyone with editing access could change the code run by a trigger.
+Both scripts process mail within Google. Neither sends message data to the repository maintainer, GitHub, advertisers or an AI provider. Logs report checks and counts. The spam script also logs the rule name for each completed deletion. Google may retain execution records and diagnostics. Keep project access private. Anyone with editing access could change the code run by a trigger.
 
 ## Retention and control
 

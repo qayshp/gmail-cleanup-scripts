@@ -11,7 +11,19 @@ Open [My Projects](https://script.google.com/home) in the intended Google accoun
 
 The original private installations held the owner address, GitHub login and photo-scam display name in code. This public version gets **OWNER_EMAIL** and **GITHUB_USERNAME** from Script Properties and derives the photo display name from the mailbox name. Test identities are synthetic.
 
-If you installed the [optional release updater](deployment.md), find the separate private project with an hourly `syncRelease` trigger. Check its `INSTALLED` property for the last verified release and inspect **Executions** for later failures. Run `previewSync` to check the live files against GitHub without writing anything.
+For the [optional updater](deployment.md), find the private project with an hourly `syncRelease` trigger. Check its `INSTALLED` property for the last verified mail release and inspect **Executions** for later failures. Run `previewSync` to check the live mail files against GitHub without writing anything. Check the [updater revision separately](deployment.md#maintain-the-updater).
+
+## Read an execution
+
+Open **Executions** as the [trigger creator](https://developers.google.com/apps-script/guides/triggers/installable). Expand a specific run. Check **Time-Driven** for scheduled runs and **Editor** for manual ones. Look for the expected handler, completed status and a fresh summary from that run. The mail scripts log `live: false` in preview and `live: true` when applying changes.
+
+| Summary | Interpretation |
+| --- | --- |
+| Archive | `checked` counts unique IDs before local filters. `codes`, `logins` and `github` count messages that would be archived in preview or were archived in a completed live run. |
+| Spam | `listed` counts unique search hits. `matched` counts eligible template matches before the final checks. `due` counts those passing **all** final checks. Preview always reports zero `deleted`. If present, `probed` describes one preview sample. |
+| Updater | `Verified` means the updater recorded the release. `Already installed` can skip reading both projects. A rate-limit warning means the check was deferred. See [deployment behavior](deployment.md#what-gets-replaced). |
+
+A busy script lock can end a run normally without a summary. Archive self-checks may still print. If the summary is missing, check the overlapping execution and next run before concluding there were zero matches. A failed live run may already have made changes.
 
 ## Archive logic
 
@@ -22,7 +34,9 @@ If you installed the [optional release updater](deployment.md), find the separat
 5. `due_` compares elapsed milliseconds with Gmail's [internalDate](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages). A single [messages.modify](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/modify) adds the appropriate cleanup label and removes only `INBOX`. The script checks the returned labels. It preserves read state.
 6. `gmailCall_` retries transient quota and service errors with backoff. Only a successful live pass advances the checkpoints. If the run stops partway, already archived messages naturally leave the inbox search.
 
-When changing a classification, check whether the search in `runArchive_` will find that sender or subject. Update `kind_` and add both a positive example and a near miss to `checkRules_`. The offline Gmail fake deliberately returns extra matches. Test search syntax separately using a read-only Gmail search.
+Immediate sender filters would hide a fresh code or new-device notice when it matters most. A thread-level archive could hide a human reply alongside a bot update. Keep the delay and per-message actor checks independent.
+
+When changing a classification, check the query in `runArchive_` as well as `kind_`. Add a match and a near miss to `checkRules_`. The [offline fake](../test/cleanup.test.mjs) ignores query options and returns one page. For example, a synthetic “Your Timeline” from `noreply-maps-timeline@google.com` with “You recently signed into a new smartphone” classifies as `logins`, but neither the sender nor the subject matches the listed search terms. This is a static query gap. Confirm real retrieval with an authorized read-only [Gmail API search](https://developers.google.com/workspace/gmail/api/guides/filtering). The Gmail web interface can match across threads.
 
 ## Spam logic
 
@@ -49,6 +63,7 @@ Brand mentions, generic payment failures and medical offers alone do not qualify
 - `candidate_` requires `SPAM`. It allows only `UNREAD` and the standard category labels alongside it. Important, any personal label or any other additional label prevents deletion. Leaving the eligible list clears the record on the next live pass.
 - `same_` checks IDs, rule and Gmail [historyId](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages). A change starts a fresh wait. Even marking a message read can delay removal. `due_` requires 168 elapsed hours since first observation, regardless of how old the email was when first found.
 - `finish_` requires a one-message thread. It fetches the message again, rechecks its version, Spam status, protected labels, template and receipt age, and calls `attached_` recursively on the MIME tree. A preview can read a full message to test integration but never advances timers or deletes real mail.
+- If a due message fails a final check, the live scan clears its timer. If it qualifies later, a new 168-hour wait begins. An API exception interrupts the scan instead. Pausing a trigger leaves existing timestamps intact, so a message can be due on the first run after a pause or upgrade.
 - `gmail_` has one mailbox write. In Apps Script, Gmail [messages.delete](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/delete) is named [Messages.remove](https://developers.google.com/apps-script/guides/services/advanced). It uses one ID, leaves the Spam label alone and bypasses Trash. It never calls “Not spam.” The API has no atomic condition requiring that the message still be in Spam. A move between the last read and the deletion could race with the script. Rescue uncertain mail early.
 
 ## Upgrade an existing installation
@@ -59,7 +74,7 @@ For a managed installation, follow [Publish an update](deployment.md#publish-an-
 2. When migrating from the private originals, set `OWNER_EMAIL` in both projects and `GITHUB_USERNAME` in the archive project. Keep the existing archive checkpoints and pending spam timers. If there are too many properties for the editor, a temporary private setup function can merge just the new keys with [setProperties(values, false)](https://developers.google.com/apps-script/reference/properties/properties). Remove the temporary function afterward.
 3. Apply the source and manifest from the same reviewed commit. Confirm the scope and Gmail v1 service. A changed spam rule will not revisit cached `skip` entries in live mode. Preview still evaluates them. For an intentional rescan clear only the relevant skip entries. Removing a live timer record starts a new seven-day wait.
 4. Run the local tests and the project's `preview`. Review counts and inspect the relevant mail in Gmail before enabling a new rule. Never shorten the production timer to test a deletion.
-5. Recreate one hourly trigger for the correct function, then check **Executions**. Save the installed commit privately, for example in a `SOURCE_COMMIT` Script Property. Keep a note of any local deviations.
+5. Recreate one hourly trigger for the correct function, then [verify its summary](#read-an-execution). For a manual installation record the installed commit privately, for example in a `SOURCE_COMMIT` Script Property. This optional note is maintained by hand. For a managed installation use the updater's `INSTALLED` record.
 
 ## Diagnose or stop a run
 
