@@ -85,7 +85,21 @@ function config_() {
   return p;
 }
 
-function release_(p, installed) {
+// The public latest-release link can only tell us to skip work. Never follow
+// its redirect or use it to select a commit. An update requires the API below.
+function sameLatestTag_(p, installed) {
+  const base = 'https://github.com/' + p.REPOSITORY + '/releases/';
+  try {
+    const r = UrlFetchApp.fetch(base + 'latest', {
+      followRedirects:false, muteHttpExceptions:true, headers:{'User-Agent':'mail-script-release-sync'}
+    });
+    const h = r.getAllHeaders();
+    const location = h[Object.keys(h).find(k => k.toLowerCase() === 'location')];
+    return r.getResponseCode() === 302 && location === base + 'tag/' + installed.tag;
+  } catch (error) { return false; }
+}
+
+function release_(p) {
   const r = publicJSON_('/releases/latest');
   if (r.draft !== false || r.prerelease !== false || !r.published_at ||
       String(r.author.id) !== p.OWNER_ID || !Number.isSafeInteger(r.id) ||
@@ -94,9 +108,6 @@ function release_(p, installed) {
   }
   const tag = r.tag_name;
   const pins = String(r.body || '').split(/\r?\n/).filter(l => /^Source:/.test(l));
-  // A no-op needs one public request. Preview and every write still check all inputs.
-  if (installed && installed.id === r.id && installed.tag === tag &&
-      pins.length === 1 && pins[0] === 'Source: ' + installed.sha) return installed;
   const info = publicJSON_('');
   if (String(info.id) !== p.REPOSITORY_ID || info.full_name !== p.REPOSITORY ||
       String(info.owner.id) !== p.OWNER_ID || info.private !== false) throw Error('Unexpected repository');
@@ -193,7 +204,11 @@ function sync_(live) {
     if (config.INSTALLED && (!state || !state.hashes || !state.tag || !Number.isSafeInteger(state.id))) {
       throw Error('Invalid installation record');
     }
-    const release = release_(config, live ? state : null);
+    if (live && state && sameLatestTag_(config,state)) {
+      console.log('Already installed ' + state.tag);
+      return;
+    }
+    const release = release_(config);
     if (!state && release.sha !== config.BASELINE_SHA) throw Error('First release must match BASELINE_SHA');
     const next = {id:release.id, tag:release.tag, sha:release.sha, hashes:{}};
     const changed = newer_(release,state);

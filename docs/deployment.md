@@ -47,7 +47,9 @@ Run `inspectBaseline` on the updater to read the hashes of the two reviewed orig
 
 ## What gets replaced
 
-Ordinary hourly checks request only the latest release if the installed ID, tag, author and source pin still match. A full preview or a new release also verifies the repository and tag through the GitHub API. Source downloads go directly to `raw.githubusercontent.com` at the verified SHA. The updater sends no authorization to either GitHub host. Google IP addresses share GitHub's anonymous quota. If a scheduled check hits a rate limit, it defers until the next hourly run. After two deferrals (`THROTTLED`), further consecutive rate limits surface as errors. A manual run reports the first failure. Never treat a deferred check as a completed deployment.
+The hourly job checks the public [latest release link](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases) first. If it points to the installed tag, the job does nothing. It never follows that redirect. Changes under the same tag cannot deploy. Use a new version for every update. A preview always runs the full checks, even for the installed tag.
+
+Before writing, the updater verifies the release, repository and tag through the GitHub API. Source downloads go directly to `raw.githubusercontent.com` at the verified SHA. No GitHub request includes Google authorization. Google IP addresses share GitHub's anonymous quota. If a scheduled check hits a rate limit, it defers until the next hourly run. After two deferrals (`THROTTLED`), further consecutive rate limits surface as errors. A manual run reports the first failure. Never treat a deferred check as a completed deployment.
 
 The updater downloads each mail project's two files at the selected commit. It checks the expected manifest, Gmail service, scopes and function names. It compares both live projects with the last verified hashes or initial baseline before writing either. It accepts an already updated project, normalizes line endings and trailing whitespace at the end of the source, and compares manifests structurally.
 

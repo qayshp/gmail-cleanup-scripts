@@ -92,6 +92,11 @@ function sandbox() {
   const release = {id:1,tag_name:'v1.0.0',author:{id:34},published_at:'2026-01-01',draft:false,
     prerelease:false,body:'Source: '+latest};
   const {ctx,kv}=boot((url,opts)=>{
+    if(url==='https://github.com/demo/test/releases/latest'){
+      assert.equal(opts.headers.Authorization,undefined);
+      assert.equal(opts.followRedirects,false);
+      return {status:302,headers:{Location:'https://github.com/demo/test/releases/tag/'+release.tag_name}};
+    }
     if(url.startsWith('https://api.github.com/repos/demo/test')){
       assert.equal(opts.headers.Authorization,undefined);
       const path = url.substring('https://api.github.com/repos/demo/test'.length);
@@ -199,9 +204,27 @@ test('idle polling uses one public call while previews revalidate both targets',
   const seen=[],fetch=ctx.UrlFetchApp.fetch;
   ctx.UrlFetchApp.fetch=(url,opts)=>{seen.push(url);return fetch(url,opts)};
   ctx.syncRelease({triggerUid:'example'});
-  assert.deepEqual(seen,['https://api.github.com/repos/demo/test/releases/latest']);
+  assert.deepEqual(seen,['https://github.com/demo/test/releases/latest']);
   ctx.previewSync();
   assert.equal(seen.filter(u=>u.startsWith('https://script.googleapis.com/')).length,2);
+});
+
+test('the public latest link can skip work but never authorize or redirect a deployment',()=>{
+  const {ctx,release,writes}=sandbox();
+  ctx.syncRelease();
+  const fetch=ctx.UrlFetchApp.fetch;
+  release.author.id=99;
+  const requests=[];
+  ctx.UrlFetchApp.fetch=(url,opts)=>{
+    requests.push(url);
+    if(url==='https://github.com/demo/test/releases/latest'){
+      return {getResponseCode:()=>302,getAllHeaders:()=>({location:'https://example.invalid/tag/v1.0.0'})};
+    }
+    return fetch(url,opts);
+  };
+  assert.throws(()=>ctx.syncRelease(),/account owner/);
+  assert.deepEqual(requests,['https://github.com/demo/test/releases/latest','https://api.github.com/repos/demo/test/releases/latest']);
+  assert.deepEqual(writes,['archive','spam']);
 });
 
 test('rate limits defer scheduled runs without writes and repeated failures are reported',()=>{
