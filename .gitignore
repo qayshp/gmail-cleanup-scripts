@@ -1,0 +1,15 @@
+# Local Google project bindings, auth state, exports and development files
+.clasp*.json
+.clasprc*
+.env
+.env.*
+*.local.*
+credentials*.json
+client_secret*.json
+token*.json
+*.eml
+*.mbox
+*.log
+private/
+node_modules/
+.DS_Store
