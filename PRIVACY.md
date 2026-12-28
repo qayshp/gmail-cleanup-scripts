@@ -1,0 +1,25 @@
+# Privacy notice for Mail Script Sync and Gmail cleanup scripts
+
+These are self-hosted Apps Script projects. Each installation runs in the Google account that authorizes it. The public repository distributes source code. It has no sign-in portal or centralized user database.
+
+## Mail Script Sync
+
+The optional updater uses Google's permission to view and manage Apps Script projects. That permission extends to all projects accessible to the account. The supplied code reads and replaces source and manifests only in the two configured projects. It checks the source against the last installed release to avoid overwriting local changes. These projects have Gmail access, so review each release before publishing it.
+
+External requests let the updater fetch public release metadata and source files from the GitHub API and read and write projects using the Google Apps Script API. The updater sends Google authorization only to the Google API. It does not send private script contents, target IDs, email addresses, or mailbox data to GitHub. GitHub receives normal request metadata such as network addresses, public repository paths and potentially the updater's identifier in Google's user agent.
+
+The updater keeps project IDs, repository settings, release identifiers, and file hashes in private Script Properties. It records deployment summaries and errors in Google execution logs. Google manages authorization. The updater does not save access tokens. It does not request a Gmail permission.
+
+## Mail projects
+
+The archive script checks mailbox identity, message labels, headers, timestamps and snippets. It removes the Inbox label from qualifying messages and adds a recovery label. It stores account settings, the configured GitHub login and scan checkpoints in Script Properties.
+
+The optional spam script checks mailbox identity, message and thread metadata, labels, headers and message structure. It can read full messages to check for attachments. It stores account settings and message IDs with exclusions or timer records, including thread and change identifiers. Eligible messages are permanently deleted after a seven-day observation period and final checks. There is no Trash copy.
+
+Both scripts process mail within Google. Neither sends message data to the repository maintainer, GitHub, advertisers or an AI provider. Logs report checks and counts. Google may retain execution records and diagnostics. Keep project access private. Anyone with editing access could change the code run by a trigger.
+
+## Retention and control
+
+Script Properties persist until the scripts replace or remove them, or you remove them. The spam script drops records that leave its scan. To disconnect, remove the relevant time triggers, revoke access in [Google Account connections](https://myaccount.google.com/connections), and remove stored properties or the private projects if you no longer need them. Revocation does not undo mailbox changes. Deleting a timer record resets its waiting period.
+
+The scripts use Google API data only to provide the functions described here, in accordance with the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including Limited Use requirements. For questions about an installation, contact the owner shown on its Google consent screen. Never post account details, private source, message identifiers, credentials or logs in a public issue.

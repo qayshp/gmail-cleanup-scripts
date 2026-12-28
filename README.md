@@ -74,6 +74,10 @@ node --test test/cleanup.test.mjs test/sync.test.mjs
 
 See [Maintenance and recovery](docs/maintenance.md) for the six exact scam families, state keys, implementation notes, migration from the original private versions, quota handling, and rollback. [AGENTS.md](AGENTS.md) gives a future coding assistant a starting point.
 
+## Privacy
+
+See the [privacy notice](PRIVACY.md) for how the mail scripts and Mail Script Sync use Google data, what GitHub can see, and how to disconnect an installation.
+
 ## Google references
 
 - [Gmail scopes and permanent deletion](https://developers.google.com/workspace/gmail/api/auth/scopes) · [Single-message deletion](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/delete) · [Gmail Spam retention](https://support.google.com/mail/answer/7015314)
