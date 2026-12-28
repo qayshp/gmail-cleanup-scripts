@@ -9,7 +9,9 @@ Open [My Projects](https://script.google.com/home) in the intended Google accoun
 | Gmail Delayed Archive | [archive/Code.gs](../archive/Code.gs) | `archiveExpired` | `lastSuccess`, `githubSuccess` |
 | Gmail Spam Cleanup - Seven Days | [spam/Code.gs](../spam/Code.gs) | `cleanSpam` | `spam7.` followed by a Gmail message ID |
 
-The original private installations held the owner address, GitHub login and photo-scam display name in code. This public version gets **OWNER_EMAIL** and **GITHUB_USERNAME** from Script Properties and derives the photo display name from the mailbox name. Test identities are synthetic. There is no automatic synchronization between GitHub and Apps Script.
+The original private installations held the owner address, GitHub login and photo-scam display name in code. This public version gets **OWNER_EMAIL** and **GITHUB_USERNAME** from Script Properties and derives the photo display name from the mailbox name. Test identities are synthetic.
+
+If you installed the [optional release updater](deployment.md), find the separate private project with an hourly `syncRelease` trigger. Check its `INSTALLED` property for the last verified release and inspect **Executions** for later failures. Run `previewSync` to check the live files against GitHub without writing anything.
 
 ## Archive logic
 
@@ -50,6 +52,8 @@ Brand mentions, generic payment failures and medical offers alone do not qualify
 - `gmail_` has one mailbox write. In Apps Script, Gmail [messages.delete](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/delete) is named [Messages.remove](https://developers.google.com/apps-script/guides/services/advanced). It uses one ID, leaves the Spam label alone and bypasses Trash. It never calls “Not spam.” The API has no atomic condition requiring that the message still be in Spam. A move between the last read and the deletion could race with the script. Rescue uncertain mail early.
 
 ## Upgrade an existing installation
+
+For a managed installation, follow [Publish an update](deployment.md#publish-an-update). The manual procedure below also works for first-time migration. Before an emergency manual edit, stop the updater's trigger and [reconcile the changes](deployment.md#stop-or-recover) before resuming.
 
 1. Record the current Git commit and privately retain both installed files. Review any differences from Git and the current properties. Check **Executions** for running jobs. Before editing a live project, pause its timer by removing only that trigger. A **Head** trigger runs saved edits, including partially completed changes.
 2. When migrating from the private originals, set `OWNER_EMAIL` in both projects and `GITHUB_USERNAME` in the archive project. Keep the existing archive checkpoints and pending spam timers. If there are too many properties for the editor, a temporary private setup function can merge just the new keys with [setProperties(values, false)](https://developers.google.com/apps-script/reference/properties/properties). Remove the temporary function afterward.

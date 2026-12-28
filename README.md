@@ -9,6 +9,8 @@ These are **two independent, private Google Apps Script projects**. Install eith
 | [Gmail Delayed Archive](archive/Code.gs) | Archives individual messages and adds a recovery label. Preserves the read state. | `gmail.modify` |
 | [Gmail Spam Cleanup - Seven Days](spam/Code.gs) | Permanently deletes individual messages from Spam after the waiting period and final checks. | Full Gmail access |
 
+**Already running both?** An [optional private updater](docs/deployment.md) can install stable GitHub releases into the two existing projects. Edit the code in Git, keep account settings in Google, and publish a reviewed release from the repository owner's account when ready. Ordinary pushes and pull requests have no effect on the running scripts.
+
 > [!WARNING]
 > The spam project is optional. A match deleted on day seven is **gone immediately**. There is no copy in Trash and no additional recovery period. Gmail normally deletes other mail in Spam after 30 days. Start with `preview` in each project.
 
@@ -67,10 +69,10 @@ For the archive project only, first create these exact nested labels in Gmail. C
 With Node.js 20 or later, run the following from the repository root. The tests inject simulated messages, a fake clock, and in-memory Google services. They do not connect to a mailbox or require credentials.
 
 ```sh
-node --test test/cleanup.test.mjs
+node --test test/cleanup.test.mjs test/sync.test.mjs
 ```
 
-See [Maintenance and recovery](docs/maintenance.md) for the six exact scam families, state keys, implementation notes, migration from the original private versions, quota handling, and rollback. [AGENTS.md](AGENTS.md) gives a future coding assistant a starting point. Changes pushed to GitHub have **no automatic effect** on any live Google account.
+See [Maintenance and recovery](docs/maintenance.md) for the six exact scam families, state keys, implementation notes, migration from the original private versions, quota handling, and rollback. [AGENTS.md](AGENTS.md) gives a future coding assistant a starting point.
 
 ## Google references
 
