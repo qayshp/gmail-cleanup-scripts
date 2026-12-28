@@ -51,7 +51,20 @@ function digest_(files) {
 // Install in a third private Google project. Never pair this script with Gmail scopes.
 // Account configuration is in Script Properties. No OAuth or GitHub keys are stored.
 function previewSync() { sync_(false); }
-function syncRelease() { sync_(true); }
+function syncRelease(event) {
+  // Let the next hourly trigger retry transient throttling. Surface persistent failures.
+  const props = PropertiesService.getScriptProperties();
+  const scheduled = !!(event && event.triggerUid);
+  const count = Number(props.getProperty('THROTTLED') || 0);
+  try {
+    sync_(true);
+    if (scheduled && count) props.deleteProperty('THROTTLED');
+  } catch (error) {
+    if (!scheduled || error.message !== 'GitHub rate limit' || count >= 2) throw error;
+    props.setProperty('THROTTLED',String(count + 1));
+    console.warn('GitHub rate limit. No mail project changed. Retry next hour.');
+  }
+}
 
 // Optional, read-only migration aid for a pair of reviewed private originals.
 // Never adopt a live edit automatically. See docs/deployment.md before using.
@@ -72,10 +85,7 @@ function config_() {
   return p;
 }
 
-function release_(p) {
-  const info = publicJSON_('');
-  if (String(info.id) !== p.REPOSITORY_ID || info.full_name !== p.REPOSITORY ||
-      String(info.owner.id) !== p.OWNER_ID || info.private !== false) throw Error('Unexpected repository');
+function release_(p, installed) {
   const r = publicJSON_('/releases/latest');
   if (r.draft !== false || r.prerelease !== false || !r.published_at ||
       String(r.author.id) !== p.OWNER_ID || !Number.isSafeInteger(r.id) ||
@@ -83,11 +93,17 @@ function release_(p) {
     throw Error('Only stable releases published by the account owner qualify');
   }
   const tag = r.tag_name;
+  const pins = String(r.body || '').split(/\r?\n/).filter(l => /^Source:/.test(l));
+  // A no-op needs one public request. Preview and every write still check all inputs.
+  if (installed && installed.id === r.id && installed.tag === tag &&
+      pins.length === 1 && pins[0] === 'Source: ' + installed.sha) return installed;
+  const info = publicJSON_('');
+  if (String(info.id) !== p.REPOSITORY_ID || info.full_name !== p.REPOSITORY ||
+      String(info.owner.id) !== p.OWNER_ID || info.private !== false) throw Error('Unexpected repository');
   const ref = publicJSON_('/git/ref/tags/' + tag);
   if (ref.ref !== 'refs/tags/' + tag || ref.object.type !== 'commit' ||
       !/^[0-9a-f]{40}$/.test(ref.object.sha)) throw Error('Expected a lightweight tag pointing to a commit');
   const sha = ref.object.sha;
-  const pins = String(r.body || '').split(/\r?\n/).filter(l => /^Source:/.test(l));
   if (!(r.immutable === true && pins.length === 0) &&
       (pins.length !== 1 || pins[0] !== 'Source: ' + sha)) throw Error('Release source pin does not match tag');
   return {id:r.id, tag, sha};
@@ -110,10 +126,9 @@ function source_(t, sha) {
   if (!/^[a-f0-9]{40}$/.test(sha)) throw Error('Invalid commit');
   const files = [['Code','SERVER_JS','.gs'],['appsscript','JSON','.json']].map(([name,type,ext]) => {
     const path = t.folder + '/' + name + ext;
-    const file = publicJSON_('/contents/' + path + '?ref=' + sha);
-    if (file.path !== path || file.type !== 'file' || file.encoding !== 'base64' || !file.content ||
-        file.size > 250000) throw Error('Unexpected release file');
-    const source = Utilities.newBlob(Utilities.base64Decode(file.content.replace(/\s/g,''))).getDataAsString('UTF-8');
+    const url = 'https://raw.githubusercontent.com/' + config_().REPOSITORY + '/' + sha + '/' + path;
+    const source = fetchText_(url,{headers:{'User-Agent':'mail-script-release-sync'}},'GitHub');
+    if (!source || source.length > 250000) throw Error('Unexpected release file');
     return {name,type,source};
   });
   return package_(files,t);
@@ -127,14 +142,26 @@ function publicJSON_(path) {
     {headers:{Accept:'application/vnd.github+json','User-Agent':'mail-script-release-sync'}}, 'GitHub');
 }
 
-function fetchJson_(url, options, service) {
+function fetchText_(url, options, service) {
   let response;
   try {
     response = UrlFetchApp.fetch(url, Object.assign({followRedirects:false, muteHttpExceptions:true}, options));
   } catch (error) { throw Error(service + ' connection failed'); }
   const status = response.getResponseCode();
+  if (service === 'GitHub' && (status === 403 || status === 429)) {
+    const headers = response.getAllHeaders();
+    const limited = Object.keys(headers).some(k =>
+      (k.toLowerCase() === 'x-ratelimit-remaining' && String(headers[k]) === '0') ||
+      k.toLowerCase() === 'retry-after');
+    if (limited || status === 429) throw Error('GitHub rate limit');
+  }
   if (status !== 200) throw Error(service + ' HTTP ' + status);
-  try { return JSON.parse(response.getContentText('UTF-8')); }
+  return response.getContentText('UTF-8');
+}
+
+function fetchJson_(url, options, service) {
+  const text = fetchText_(url, options, service);
+  try { return JSON.parse(text); }
   catch (error) { throw Error(service + ' returned invalid JSON'); }
 }
 
@@ -166,7 +193,7 @@ function sync_(live) {
     if (config.INSTALLED && (!state || !state.hashes || !state.tag || !Number.isSafeInteger(state.id))) {
       throw Error('Invalid installation record');
     }
-    const release = release_(config);
+    const release = release_(config, live ? state : null);
     if (!state && release.sha !== config.BASELINE_SHA) throw Error('First release must match BASELINE_SHA');
     const next = {id:release.id, tag:release.tag, sha:release.sha, hashes:{}};
     const changed = newer_(release,state);

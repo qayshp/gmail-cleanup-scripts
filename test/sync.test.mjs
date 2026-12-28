@@ -36,7 +36,8 @@ function boot(request) {
     LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})},
     UrlFetchApp:{fetch(url,opts) {
       const data = request(url,opts);
-      return {getResponseCode:()=>data.status||200,getContentText:()=>JSON.stringify(data.value)};
+      return {getResponseCode:()=>data.status||200,getContentText:()=>data.raw??JSON.stringify(data.value),
+        getAllHeaders:()=>data.headers||{}};
     }}
   });
   vm.runInContext(read('sync/Code.gs')+'\nthis.targets=TARGETS;',ctx);
@@ -97,10 +98,16 @@ function sandbox() {
       if(!path) return {value:{id:12,owner:{id:34},full_name:'demo/test',private:false}};
       if(path==='/releases/latest') return {value:release};
       if(path.startsWith('/git/ref/tags/')) return {value:{ref:'refs/tags/'+release.tag_name,object:{type:'commit',sha:latest}}};
-      const [,file,ref]=path.match(/^\/contents\/((archive|spam)\/(?:Code.gs|appsscript.json))\?ref=([a-f0-9]{40})$/)?.filter((_,i)=>i!==2) || [];
-      if(!file || !ref) throw Error('Unexpected path');
-      const bytes=Buffer.from(read(file)+(ref===latest && file.endsWith('gs')?'\n// Release update\n':''));
-      return {value:{path:file,type:'file',size:bytes.length,encoding:'base64',content:bytes.toString('base64')}};
+      throw Error('Unexpected path');
+    }
+    if(url.startsWith('https://raw.githubusercontent.com/')){
+      assert.equal(opts.headers.Authorization,undefined);
+      assert.equal(opts.followRedirects,false);
+      const prefix='https://raw.githubusercontent.com/demo/test/'+latest+'/';
+      assert.ok(url.startsWith(prefix));
+      const file=url.slice(prefix.length);
+      assert.match(file,/^(archive|spam)\/(Code\.gs|appsscript\.json)$/);
+      return {raw:read(file)+(file.endsWith('gs')?'\n// Release update\n':'')};
     }
     const folder = url.includes(settings.ARCHIVE_SCRIPT_ID)?'archive':'spam';
     const scriptId = folder==='archive'?settings.ARCHIVE_SCRIPT_ID:settings.SPAM_SCRIPT_ID;
@@ -183,5 +190,33 @@ test('subsequent deployments check both the release number and the semantic vers
   assert.throws(()=>ctx.syncRelease(),/replay/);
   release.id++;
   ctx.syncRelease();
+  assert.deepEqual(writes,['archive','spam']);
+});
+
+test('idle polling uses one public call while previews revalidate both targets',()=>{
+  const {ctx}=sandbox();
+  ctx.syncRelease();
+  const seen=[],fetch=ctx.UrlFetchApp.fetch;
+  ctx.UrlFetchApp.fetch=(url,opts)=>{seen.push(url);return fetch(url,opts)};
+  ctx.syncRelease({triggerUid:'example'});
+  assert.deepEqual(seen,['https://api.github.com/repos/demo/test/releases/latest']);
+  ctx.previewSync();
+  assert.equal(seen.filter(u=>u.startsWith('https://script.googleapis.com/')).length,2);
+});
+
+test('rate limits defer scheduled runs without writes and repeated failures are reported',()=>{
+  const {ctx,kv,writes}=sandbox();
+  const fetch=ctx.UrlFetchApp.fetch;
+  const event={triggerUid:'example'};
+  ctx.UrlFetchApp.fetch=()=>({getResponseCode:()=>403,getAllHeaders:()=>({'x-ratelimit-remaining':'0'})});
+  assert.throws(()=>ctx.previewSync(),/rate limit/);
+  ctx.syncRelease(event);
+  ctx.syncRelease(event);
+  assert.equal(kv.THROTTLED,'2');
+  assert.throws(()=>ctx.syncRelease(event),/rate limit/);
+  assert.deepEqual(writes,[]);
+  ctx.UrlFetchApp.fetch=fetch;
+  ctx.syncRelease(event);
+  assert.equal(kv.THROTTLED,undefined);
   assert.deepEqual(writes,['archive','spam']);
 });

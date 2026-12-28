@@ -9,6 +9,7 @@
   ],
   "urlFetchWhitelist": [
     "https://api.github.com/repos/",
+    "https://raw.githubusercontent.com/",
     "https://script.googleapis.com/v1/projects/"
   ]
 }
