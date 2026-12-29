@@ -10,7 +10,7 @@ Check [the tested revisions](status.md) first. Pick the mail release and updater
 ## Publish an update
 
 1. Review changes to both mail projects since the installed commit. Run [both offline suites](../README.md#test-and-maintain) on the exact revision in a clean working tree. The updater does not run the tests. Check that any necessary private settings already exist in Google.
-2. Push the reviewed commit. Copy its full lowercase SHA with `git rev-parse HEAD`. Check that **Offline tests** passed for that exact commit in **Actions**. The release publisher checks CI manually. The Google updater has no CI check. Create a **lightweight** tag pointing directly to that commit. Use a new, higher version such as `v1.0.2`. For example, run `git tag --no-sign v1.0.2 HEAD` followed by `git push origin refs/tags/v1.0.2`.
+2. Push the reviewed commit. Copy its full lowercase SHA with `git rev-parse HEAD`. Check that **Offline tests** passed for that exact commit in **Actions**. The release publisher checks CI manually. The Google updater has no CI check. Create a **lightweight** tag pointing directly to that commit. Use a new, higher version. For example, if the latest is `v1.1.0` and the new tag is unused, run `git tag --no-sign v1.1.1 HEAD` followed by `git push origin refs/tags/v1.1.1`.
 3. As the repository owner, [create a release](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository) for that tag. Include exactly one line like the following in the release notes, replacing the example with the real 40-character SHA. Use plain text without backticks or list markers.
 
    ```text
@@ -19,6 +19,8 @@ Check [the tested revisions](status.md) first. Pick the mail release and updater
 
 4. Publish it as the latest stable release. This is the deployment decision. The updater checks only [GitHub's latest release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release). It requires the expected public repository, owner and release author, an increasing release ID and version, and a matching tag. Immutable releases may omit the pin. A newer release can supersede an uninstalled one, so include all required changes and avoid depending on an intermediate run.
 5. After the next successful hourly check, inspect **Executions** and `INSTALLED` in the updater. Confirm the tag and commit. Run `previewSync` to verify no changes remain. Inspect the next `archiveExpired` and `cleanSpam` executions separately. An update does not run either mail function.
+
+**Upgrading from v1.0.x.** The two manifests and updater are unchanged in v1.1.0. Check for an existing [Routine notices label](maintenance.md#optional-routine-notices) and [Spam mode](maintenance.md#choose-or-change-the-wait) before release. Either can activate a rule on the next scan. A clean installation retains the seven-day wait and skips optional notices. Rolling back the source leaves both controls in place for a later upgrade.
 
 ## One-time setup
 

@@ -11,6 +11,7 @@ const labels = [
   { id: 'aged', name: 'Cleanup/Automated/Expired codes and sign-ins' },
   { id: 'github', name: 'Cleanup/Automated/GitHub automation' },
 ];
+const routine = { id: 'routine', name: 'Cleanup/Automated/Routine notices' };
 
 function mail(id, subject, age = 0, from = 'demo@example.com', actor = '') {
   const headers = { From: from, Subject: subject, 'X-GitHub-Sender': actor };
@@ -32,7 +33,7 @@ function spam(id = 'sample') {
 
 // Deliberately return extra search matches. The scripts must recheck each
 // message. This harness has no network, Apps Script session or real clock.
-function load(project, rows = [], account = owner) {
+function load(project, rows = [], account = owner, mailboxLabels = labels) {
   const state = { now: start, deleted: [], modified: [] };
   const data = { OWNER_EMAIL: owner, GITHUB_USERNAME: 'tester' };
   const props = {
@@ -45,7 +46,7 @@ function load(project, rows = [], account = owner) {
   const find = id => rows.find(m => m.id === id);
   const Users = {
     getProfile: () => ({ emailAddress: account }),
-    Labels: { list: () => ({ labels }) },
+    Labels: { list: () => ({ labels: mailboxLabels }) },
     Threads: { get: (_, id) => ({ messages: rows.filter(m => m.threadId === id) }) },
     Messages: {
       list: () => ({ messages: rows.map(({ id }) => ({ id })) }),
@@ -68,6 +69,14 @@ function load(project, rows = [], account = owner) {
   const context = vm.createContext({
     Date: class extends Date { static now() { return state.now; } },
     Gmail: { Users },
+    Utilities: {
+      formatDate(date, timeZone, pattern) {
+        assert.equal(pattern, 'yyyy-MM-dd');
+        return new Intl.DateTimeFormat('en-CA', {
+          timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+        }).format(date);
+      },
+    },
     PropertiesService: { getScriptProperties: () => props },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
   });
@@ -92,8 +101,14 @@ test('archive searches both age windows and resumes from separate checkpoints wi
   const scope = 'in:inbox -is:starred ';
   const github = scope + 'from:notifications@github.com';
   function checkSearches(last, git) {
-    assert.equal(queries.length, 3);
+    assert.equal(queries.length, git ? 4 : 3);
     assert.ok(queries.includes(git ? github + ' after:' + seconds(git - 3 * hour) : github));
+    if (git) {
+      const failures = queries.find(q => q.includes('subject:"run failed"'));
+      assert.ok(failures?.includes('from:notifications@github.com'));
+      assert.ok(failures.includes('after:' + seconds(git - 27 * hour)));
+      assert.ok(failures.includes('before:' + (seconds(state.now - 24 * hour) + 1)));
+    }
     for (const delay of [24, 72]) {
       const after = seconds(last - (delay + 3) * hour);
       const before = seconds(state.now - delay * hour) + 1;
@@ -226,6 +241,228 @@ test('one GitHub thread keeps human and unattributed messages, even with a code-
   app.archiveExpired();
   assert.deepEqual(state.modified, ['0', '1']);
   assert.deepEqual(rows.map(m => m.labelIds.includes('INBOX')), [false, false, true, true]);
+});
+
+test('conflicting GitHub headers protect a message and identical duplicates are harmless', () => {
+  const rows = ['actor', 'from', 'subject', 'same'].map(id =>
+    mail(id, 'Your verification code', week, 'notifications@github.com', 'ci[bot]'));
+  rows[0].payload.headers.push({ name: 'X-Github-Sender', value: 'human' });
+  rows[1].payload.headers.push({ name: 'From', value: 'human@example.com' });
+  rows[2].payload.headers.push({ name: 'Subject', value: 'Other subject' });
+  rows[3].payload.headers.push({ name: 'X-Github-Sender', value: 'ci[bot]' });
+  const { app, state } = load('archive', rows);
+  app.archiveExpired();
+  assert.deepEqual(state.modified, ['same']);
+});
+
+test('GitHub failures wait 24 hours for self and bots, while other and missing actors stay', () => {
+  const sender = 'notifications@github.com';
+  const run = '[team/project] Run failed: Tests - main (abc1234)';
+  const pr = '[team/project] PR run failed: Tests - Fix example';
+  const age = 24 * hour - 1;
+  const rows = [
+    mail('mine', run, age, sender, 'tester'),
+    mail('bot', pr, age, sender, 'build[bot]'),
+    mail('other', run, week, sender, 'someone'),
+    mail('unknown', pr, week, sender),
+    mail('comment', 'Re: [team/project] Example issue', 0, sender, 'tester'),
+  ];
+  const { state, app } = load('archive', rows);
+  app.archiveExpired();
+  assert.deepEqual(state.modified, ['comment']);
+  state.now++;
+  app.archiveExpired();
+  assert.deepEqual(state.modified.sort(), ['bot', 'comment', 'mine']);
+  assert.deepEqual(rows[0].labelIds, ['UNREAD', 'github']);
+});
+
+test('only the exact Sony and Todoist requests get the 24- and 72-hour delays', () => {
+  const sony = 'sony@email03.account.sony.com';
+  const todoist = 'no-reply@notify.todoist.com';
+  const request = 'Request to Sign In with Passkey';
+  const login = 'We noticed a new device logged in to your Todoist account';
+  const { app, state } = load('archive', [
+    mail('sony', request, 24 * hour - 1, sony),
+    mail('todoist', login, 72 * hour - 1, todoist),
+    mail('changed', 'Passkey Is Now Activated', week, sony),
+    mail('unrelated', 'Do you want to keep your Todoist account?', week, todoist),
+    mail('other-sender', request, week),
+    mail('other-login', login, week),
+    { ...mail('blocked', request, week, sony), snippet: 'We blocked a suspicious sign-in.' },
+  ]);
+  app.archiveExpired();
+  assert.deepEqual(state.modified, []);
+  state.now++;
+  app.archiveExpired();
+  assert.deepEqual(state.modified.sort(), ['sony', 'todoist']);
+});
+
+test('routine notices require opt-in, precise senders and subjects, and elapsed time', () => {
+  const notices = [
+    [48, 'donotreply@seattle.gov', 'Usage Notification Alert - SCL Peak kWh Per Day'],
+    [48, 'donotreply@seattle.gov', 'Usage Notification Alert - SCL Peak kW Per Day'],
+    [48, 'USPSInformeddelivery@email.informeddelivery.usps.com', 'Your Daily Digest for Sun, 12/30 is ready to view'],
+    [48, 'USPSInformeddelivery@email.informeddelivery.usps.com', 'Your Mail Was Delivered Sun, Dec 30'],
+    [72, 'AmericanExpress@welcome.americanexpress.com', 'Large Purchase Approved'],
+    [72, 'capitalone@notification.capitalone.com', 'A new transaction was charged to your account'],
+    [72, 'hi@t.greenfi.com', 'Your transfer has been successfully deposited'],
+    [72, 'noreply@becualerts.org', 'You have received 1 large account deposit.'],
+    [72, 'noreply@becualerts.org', 'You have incurred 1 large expense.'],
+    [72, 'ppv@servicing.synchrony.com', 'You made a purchase with your PayPal Cashback World Mastercard®.'],
+    [168, 'sourcesupport@seattleschools.org', '[FERPA] Progress Report From Example School'],
+    [168, 'sourcesupport@seattleschools.org', '[FERPA] Detailed attendance report for Example P.'],
+  ];
+  const examples = notices.map(([delay, from, subject], i) => mail(String(i), subject, delay * hour - 1, from));
+  const rows = [
+    ...examples,
+    mail('wrong', 'Large Purchase Approved', week),
+    mail('due', 'Your credit card payment is due', week, notices[5][1]),
+    mail('declined', 'Large Purchase Declined', week, notices[4][1]),
+    mail('fraud', 'Fraud alert: Large Purchase Approved', week, notices[4][1]),
+    { ...mail('action', 'Large Purchase Approved', week, notices[4][1]), snippet: 'Action required. Was this you?' },
+    mail('reply', 'Re: [FERPA] Progress Report From Example School', week, notices[10][1]),
+    mail('package', 'Your delivery requires action', week, notices[2][1]),
+    { ...mail('star', notices[0][2], week, notices[0][1]), labelIds: ['INBOX', 'STARRED'] },
+  ];
+  const legacy = load('archive', rows);
+  legacy.state.now++;
+  legacy.app.archiveExpired();
+  assert.deepEqual(legacy.state.modified, []);
+
+  const { app, state, data, api } = load('archive', rows, owner, [...labels, routine]);
+  const queries = [];
+  const list = api.list;
+  api.list = (user, options) => { queries.push(options.q.toLowerCase()); return list(user, options); };
+  app.archiveExpired();
+  assert.deepEqual(state.modified, []);
+  for (const [delay, from] of notices) {
+    const before = Math.floor((start - delay * hour) / 1000) + 1;
+    assert.ok(queries.some(q => q.includes('from:' + from.toLowerCase()) && q.includes('before:' + before)), from);
+  }
+  const before = { ...data };
+  state.now++;
+  app.preview();
+  assert.deepEqual(data, before);
+  assert.deepEqual(state.modified, []);
+  app.archiveExpired();
+  assert.deepEqual(state.modified.sort(), examples.map(m => m.id).sort());
+  for (const m of examples) assert.deepEqual(m.labelIds, ['UNREAD', 'routine']);
+  examples[0].labelIds.push('INBOX');
+  app.archiveExpired();
+  assert.ok(examples[0].labelIds.includes('INBOX'));
+});
+
+test('agenda and single-trip changes expire at Pacific midnight even on a short DST day', () => {
+  const calendar = 'calendar-notification@google.com';
+  const metro = 'kcmetro-alerts@subscriptions.kingcounty.gov';
+  const trip = 'Metro Transit Alert - RapidRide D Line trip to Ballard scheduled at 6:10 AM from Sample Stop (NB) ';
+  const received = Date.UTC(2030, 2, 10, 8);
+  const rows = [
+    mail('agenda', 'Daily Agenda for Example as of 5am', 0, calendar),
+    mail('cancel', trip + 'is not operating today.', 0, metro),
+    mail('restore', trip + 'is restored and operating today.', 0, metro),
+    mail('event', 'Invitation: Daily Agenda for Example as of 5am', 0, calendar),
+    mail('detour', 'Metro Transit Alert - Extended detour starting today.', 0, metro),
+  ].map(m => ({ ...m, internalDate: String(received) }));
+  const { app, state, api } = load('archive', rows, owner, [...labels, routine]);
+  api.list = (_, { q }) => ({
+    messages: rows.filter(m => q.includes('from:' + m.payload.headers[0].value)).map(({ id }) => ({ id })),
+  });
+  state.now = received + 23 * hour - 1;
+  app.archiveExpired();
+  assert.deepEqual(state.modified, []);
+  state.now++;
+  app.archiveExpired();
+  assert.deepEqual(state.modified.sort(), ['agenda', 'cancel', 'restore']);
+});
+
+test('a sub request is revisited after the class date, even when received weeks ago', () => {
+  const sender = 'noreply@email.corepoweryoga.com';
+  const request = 'New Sub Request for C1 - CorePower Yoga 1 on Tuesday, Jan 1 2030 1:30PM in Example - 123';
+  const rows = [
+    mail('past', request, week * 5, sender),
+    mail('future', request.replace('Jan 1 ', 'Jan 8 '), week * 5, sender),
+    mail('invalid', request.replace('Jan 1 2030', 'Feb 30 2029'), week * 5, sender),
+    mail('other', request, week * 5),
+  ];
+  const { app, state, api } = load('archive', rows, owner, [...labels, routine]);
+  const queries = [];
+  api.list = (_, { q }) => {
+    queries.push(q);
+    return q.includes(sender) ? { messages: rows.map(({ id }) => ({ id })) } : {};
+  };
+  state.now = Date.UTC(2030, 0, 2, 8) - 1;
+  app.archiveExpired();
+  assert.deepEqual(state.modified, []);
+  queries.length = 0;
+  state.now++;
+  app.archiveExpired();
+  assert.ok(queries.some(q => q.includes(sender) && !q.includes('after:')));
+  assert.deepEqual(state.modified, ['past']);
+});
+
+test('first-scan mode checks all six templates without touching other mail or writing in preview', () => {
+  const matches = [
+    ['Norton Security ALERT', 'Your Norton Account Has Been Suspended'],
+    ["Sam'sClub", "Your Sam's Club Plus Membership has Expired - Renew for Just $9.99 Today!"],
+    ['Paramount+', 'Membership Has Expiired ! Youur Accouunt Paramount+ Will-Be Removed Today'],
+    ['Endurance Auto', 'Urgent: Lock In Your 2030 Endurance Pricing $300 OFF Ends Soon!'],
+    ['Payment Declined', 'We Have To Suspend Your Account Today!'],
+    ['Tester', 'Blocked. Your photos and videos will be deleted.'],
+  ];
+  const rows = [...matches, ['Payment Declined', 'Your payment was declined'],
+    ['Paramount+', 'Youur Accouunt Paramount+ Will-Be Removed Today'],
+  ].map(([name, subject], i) => ({
+    ...mail(String(i), subject, 1000, name + ' <demo@unrelated.example>'), labelIds: ['SPAM'],
+  }));
+  const { app, state, data } = load('spam', rows);
+  app.cleanSpam(); // Leave one waiting record and some previously unseen messages.
+  for (let i = 1; i < matches.length; i++) delete data['spam7.' + i];
+  data.SPAM_MODE = 'FIRST_SCAN';
+  const before = { ...data };
+  app.preview();
+  assert.deepEqual(data, before);
+  assert.deepEqual(state.deleted, []);
+  app.cleanSpam();
+  assert.deepEqual(state.deleted.sort(), matches.map((_, i) => String(i)));
+  assert.equal(data['spam7.0'], undefined);
+  assert.deepEqual(rows.map(m => m.id), ['6', '7']);
+  assert.deepEqual(state.modified, []);
+});
+
+test('first-scan mode fails closed on stale reads, protections, bad dates and incomplete scans', () => {
+  for (const change of [
+    { labelIds: ['INBOX'] }, { labelIds: ['SPAM', 'Label_custom'] },
+    { labelIds: ['SPAM', 'STARRED'] }, { labelIds: ['SPAM', 'IMPORTANT'] },
+    { id: 'replaced' }, { historyId: '2' }, { threadId: 'other' },
+    { internalDate: '0' }, { internalDate: String(start + 1) }, { internalDate: 'broken' },
+    { payload: { ...spam().payload, parts: [{ mimeType: 'image/png', filename: 'photo.png' }] } },
+    { payload: { ...spam().payload, headers: [] } },
+  ]) {
+    const { app, api, state, data } = load('spam', [spam()]);
+    data.SPAM_MODE = 'FIRST_SCAN';
+    const get = api.get;
+    api.get = (user, id, opts) => ({
+      ...get(user, id), ...(opts.format === 'full' ? change : {}),
+    });
+    app.cleanSpam();
+    assert.deepEqual(state.deleted, []);
+    assert.deepEqual(state.modified, []);
+  }
+  const conversation = load('spam', [spam(), { ...mail('reply', 'Re: sample'), threadId: 'sample' }]);
+  conversation.data.SPAM_MODE = 'FIRST_SCAN';
+  conversation.app.cleanSpam();
+  assert.deepEqual(conversation.state.deleted, []);
+  const { app, api, data, state } = load('spam', [spam()]);
+  data.SPAM_MODE = 'first_scan';
+  assert.throws(() => app.cleanSpam(), /SPAM_MODE/);
+  data.SPAM_MODE = 'FIRST_SCAN';
+  api.list = (_, opts) => {
+    if (opts.pageToken) throw Error('incomplete');
+    return { messages: [{ id: 'sample' }], nextPageToken: 'next' };
+  };
+  assert.throws(() => app.cleanSpam(), /incomplete/);
+  assert.deepEqual(state.deleted, []);
 });
 
 test('seven days start at observation, preview is inert, deletion is direct and once only', () => {

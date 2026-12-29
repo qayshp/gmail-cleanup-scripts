@@ -1,4 +1,5 @@
-/** Gmail Spam Cleanup - Seven Days. Schedule only cleanSpam, hourly.
+/** Gmail Spam Cleanup. Schedule only cleanSpam, hourly.
+ * Seven unchanged days by default. SPAM_MODE=FIRST_SCAN removes that wait.
  * No messages are sent, relabeled, marked read, moved, or trashed.
  * The only mailbox write is a permanent, individual deletion.
  */
@@ -75,10 +76,12 @@ function due_(r, now) {
 }
 
 // Only the production adapter below invokes the permanent Gmail API method.
-function finish_(api, r, now, live) {
-  if (!due_(r, now) || !api.solo(r)) return false;
+function finish_(api, r, now, live, firstScan = false) {
+  if ((!firstScan && !due_(r, now)) || !api.solo(r)) return false;
   const fresh = api.full(r.id);
-  if (!same_(fresh,r) || attached_(fresh.payload) || !(Number(fresh.internalDate) > 0) || now - Number(fresh.internalDate) < WEEK) return false;
+  const received = Number(fresh.internalDate);
+  if (!same_(fresh,r) || attached_(fresh.payload) || !Number.isSafeInteger(received) ||
+      received <= 0 || received > now || (!firstScan && now - received < WEEK)) return false;
   if (live) api.erase(r.id);
   return true;
 }
@@ -108,6 +111,9 @@ function scan_(live) {
     const api = gmail_();
     const store = PropertiesService.getScriptProperties();
     const saved = store.getProperties();
+    const mode = saved.SPAM_MODE || 'SEVEN_DAYS';
+    if (mode !== 'FIRST_SCAN' && mode !== 'SEVEN_DAYS') throw Error('Unknown SPAM_MODE');
+    const firstScan = mode === 'FIRST_SCAN';
     const ids = new Set();
     let token;
     do {
@@ -121,7 +127,7 @@ function scan_(live) {
     if (live) for (const key of Object.keys(saved)) {
       if (key.startsWith(PREFIX) && !ids.has(key.slice(PREFIX.length))) store.deleteProperty(key);
     }
-    const stats = {live:live, listed:ids.size, matched:0, due:0, deleted:0};
+    const stats = {live:live, mode:mode, listed:ids.size, matched:0, due:0, deleted:0};
     // Read pending matches every time. Cache immutable nonmatching sender and subject pairs by ID only.
     const order = Array.from(ids).sort((a,b) => Number(!!saved[PREFIX+a]) - Number(!!saved[PREFIX+b]));
     let cost = 0;
@@ -146,23 +152,27 @@ function scan_(live) {
         continue;
       }
       stats.matched++;
-      const prior = saved[key] && saved[key] !== 'skip' ? JSON.parse(saved[key]) : null;
       const now = Date.now();
-      // Any change to the Gmail message version starts a fresh seven-day waiting period.
-      if (!same_(m,prior)) {
-        if (live) store.setProperty(key, JSON.stringify({id:id,thread:m.threadId,version:String(m.historyId),rule:rule,since:now}));
-        continue;
+      // Immediate mode still compares two independent reads of this same message.
+      let record = {id:id,thread:m.threadId,version:String(m.historyId),rule:rule,since:now};
+      if (!firstScan) {
+        const prior = saved[key] && saved[key] !== 'skip' ? JSON.parse(saved[key]) : null;
+        if (!same_(m,prior)) {
+          if (live) store.setProperty(key, JSON.stringify(record));
+          continue;
+        }
+        if (!due_(prior,now)) continue;
+        record = prior;
       }
-      if (!due_(prior,now)) continue;
       cost += 130;
-      if (finish_(api,prior,now,live)) {
+      if (finish_(api,record,now,live,firstScan)) {
         stats.due++;
         if (live) {
           stats.deleted++;
-          store.deleteProperty(key);
+          if (saved[key]) store.deleteProperty(key);
           console.log('Deleted one matching Spam message, rule ' + rule);
         }
-      } else if (live) store.deleteProperty(key);
+      } else if (live && saved[key]) store.deleteProperty(key);
     }
     console.log(JSON.stringify(stats));
   } finally {
@@ -196,11 +206,15 @@ function selfTest_() {
   const fake = {solo:()=>true, full:()=>current, erase:id=>calls.push(id)};
   const time = rec.since + WEEK;
   check(!finish_(fake,rec,time-1,true));
+  check(finish_(fake,rec,rec.since,false,true));
+  check(!finish_(fake,rec,rec.since-501,true,true));
+  check(!finish_({...fake,solo:()=>false},rec,time,true,true));
   check(finish_(fake,rec,time,false));
   check(!finish_({...fake,solo:()=>false},rec,time,true));
   for (const labels of [['INBOX'],[],...['INBOX','TRASH','STARRED','IMPORTANT','SENT','DRAFT','Label_1'].map(l=>['SPAM',l])]) {
     current = {...message,labelIds:labels};
     check(!finish_(fake,rec,time,true));
+    check(!finish_(fake,rec,time,true,true));
   }
   for (const diff of [{historyId:'11'},{id:'different'},{threadId:'different'},{internalDate:'2000'},
     {payload:{...message.payload,filename:'document.pdf'}},
@@ -208,9 +222,11 @@ function selfTest_() {
     {payload:{...message.payload,headers:[]}}]) {
     current = {...message,...diff};
     check(!finish_(fake,rec,time,true));
+    check(!finish_(fake,rec,rec.since,true,true));
   }
   check(calls.length === 0);
   current = message;
   check(finish_(fake,rec,time,true) && calls.length === 1 && calls[0] === 'mock');
+  check(finish_(fake,rec,rec.since,true,true) && calls.length === 2 && calls[1] === 'mock');
   console.log('Passed ' + checks + ' simulated checks');
 }

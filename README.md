@@ -1,18 +1,18 @@
 # Gmail cleanup scripts
 
-Keep a verification code in the inbox while it is useful. Keep a human reply in a GitHub thread even when a bot replies in the same thread. Give a short list of recurring scam messages seven full days in Spam before removing them.
+Keep a verification code in the inbox while it is useful. Keep a human reply in a GitHub thread even when a bot replies in the same thread. Archive routine notices when they expire and remove six specific scam templates already in Spam.
 
 These are **two independent, private Google Apps Script projects**. Install either one or both. Each runs on Google's hourly timer and uses the advanced Gmail service. No AI subscription, mail forwarding, external server, or local scheduler is involved.
 
 | Project | What it changes | Gmail permission |
 | --- | --- | --- |
 | [Gmail Delayed Archive](archive/Code.gs) | Archives individual messages and adds a recovery label. Preserves the read state. | `gmail.modify` |
-| [Gmail Spam Cleanup - Seven Days](spam/Code.gs) | Permanently deletes individual messages from Spam after the waiting period and final checks. | Full Gmail access |
+| [Gmail Spam Cleanup](spam/Code.gs) | Permanently deletes individual messages directly from Spam after final checks. Defaults to seven unchanged days. | Full Gmail access |
 
 An [optional third project](docs/deployment.md) updates both mail projects from stable GitHub releases published by the repository owner. Ordinary pushes and pull requests leave the installed scripts alone. The updater itself is maintained manually.
 
 > [!WARNING]
-> The spam project is optional. A match deleted on day seven is **gone immediately**. There is no copy in Trash and no additional recovery period. Gmail normally deletes other mail in Spam after 30 days. Start with `preview` in each project.
+> The spam project is optional. **Deletion is permanent and bypasses Trash.** First-scan mode can delete a new match on the very next hourly run. Other mail stays subject to Gmail's normal 30-day Spam retention. Start with `preview` in each project.
 
 ## Where to start
 
@@ -29,15 +29,20 @@ An [optional third project](docs/deployment.md) updates both mail projects from 
 | Mail | Earliest action |
 | --- | --- |
 | Recognized incident warnings in code messages, forwarded texts and sign-in notices | Leave in the inbox |
-| Recognized verification codes, including supported Google Voice forwards and sign-in links | Archive at 24 hours |
-| Recognized routine sign-in notices | Archive at 72 hours |
-| Mail from `notifications@github.com` whose `X-GitHub-Sender` is your login or a recognized `[bot]` handle | Archive on the next matching scan |
+| Recognized codes and sign-in links, including supported Google Voice forwards and Sony passkey sign-in requests | Archive at 24 hours |
+| Recognized routine sign-in notices, including Todoist new-device notices | Archive at 72 hours |
+| Mail from `notifications@github.com` whose `X-GitHub-Sender` is your login or a recognized `[bot]` handle | Archive at 24 hours for recognized run failures, otherwise on the next matching scan |
 | Mail from that address with any other or missing actor | Leave in the inbox |
-| Six specific scam templates already in Spam | Delete after at least 168 unchanged hours from first observation |
+| Optional · Seattle City Light peak usage and USPS daily digest or delivery | Archive at 48 hours |
+| Optional · Selected purchase, expense and deposit confirmations | Archive at 72 hours |
+| Optional · The Source progress and attendance reports | Archive at 7 days |
+| Optional · Google daily agenda and Metro single-trip cancellations or restorations | Archive the next Pacific calendar day |
+| Optional · CorePower substitute requests | Archive the day after the **class date** in Pacific time |
+| [Six specific scam templates](docs/maintenance.md#the-six-campaigns) already in Spam | Delete after 168 unchanged hours from first observation by default, or on the first eligible scan if explicitly enabled |
 
-Times are thresholds. The [archive searches](docs/maintenance.md#archive-logic) use moving windows and can miss older mail or unfamiliar wording. GitHub notifications follow the sender rules alone, even if an issue title looks like a security warning. A person using AI under their own account is still identified by their account name. General newsletters, promotions, transaction alerts and false-positive reviews are outside these scripts.
+Times are thresholds. The [archive searches](docs/maintenance.md#archive-logic) use moving windows and can miss older mail or unfamiliar wording. The optional notices require specific sender and subject pairs. A person using AI under their own GitHub account is still identified by their account name. General newsletters, promotions and false-positive reviews stay manual.
 
-**Keep an inbox message** by starring it. To restore an archived message, use **Move to Inbox** and leave its cleanup label attached. **Rescue legitimate mail from Spam** with Gmail's **Not spam** action before the deadline. A star or custom label also blocks this script's deletion, but it does not stop Gmail's own Spam expiration.
+**Keep an inbox message** by starring it. To restore an archived message, use **Move to Inbox** and leave its cleanup label attached. **Rescue legitimate mail from Spam** with Gmail's **Not spam** action as soon as possible. A star or custom label blocks this script's deletion if present at the final check. Gmail's own Spam expiration still applies.
 
 ## Install from scratch
 
@@ -47,10 +52,10 @@ Use a computer and sign in to the intended Gmail account. For a reproducible set
 
 | Setting | Archive | Spam |
 | --- | --- | --- |
-| Suggested project name | Gmail Delayed Archive | Gmail Spam Cleanup - Seven Days |
+| Suggested project name | Gmail Delayed Archive | Gmail Spam Cleanup |
 | Source | [archive/Code.gs](archive/Code.gs) | [spam/Code.gs](spam/Code.gs) |
 | Manifest | [archive/appsscript.json](archive/appsscript.json) | [spam/appsscript.json](spam/appsscript.json) |
-| Script Properties | `OWNER_EMAIL`, `GITHUB_USERNAME` | `OWNER_EMAIL` |
+| Script Properties | `OWNER_EMAIL`, `GITHUB_USERNAME` | `OWNER_EMAIL` and optional `SPAM_MODE` |
 | Scheduled function | `archiveExpired` | `cleanSpam` |
 
 For the archive project only, first create these exact nested labels in Gmail. Create the parent **Cleanup**, nest **Automated** under it, then create the two children under **Automated**.
@@ -58,12 +63,15 @@ For the archive project only, first create these exact nested labels in Gmail. C
 - `Cleanup/Automated/Expired codes and sign-ins`
 - `Cleanup/Automated/GitHub automation`
 
+To enable all five **optional** notice groups in the table, also create `Cleanup/Automated/Routine notices`. This label both enables the rules and identifies archived notices. On an existing installation the next run can archive older notices, including requests for past classes. Review the [search windows](docs/maintenance.md#archive-logic) before opting in.
+
 ### 2. Create and configure the private project
 
 1. Open [Apps Script](https://script.google.com/home), click **New project**, and rename it using the table. Keep it private. Anyone who can edit its code could change what your authorized timer runs.
 2. Under **Project Settings**, enable **Show “appsscript.json” manifest file in editor**. In **Script Properties**, choose **Add script property** and enter the values below. Click **Save script properties**.
    - **OWNER_EMAIL** is your primary Gmail address, such as `tester@example.com`. Use the address returned by Gmail for your account. An alias can fail the account check.
    - **GITHUB_USERNAME** is your GitHub login without the leading `@`, such as `example-owner`. The spam script does not need it.
+   - **SPAM_MODE** applies only to Spam. Leave it unset or use `SEVEN_DAYS` for the default. Choose `FIRST_SCAN` only after reviewing [the six patterns and safeguards](docs/maintenance.md#spam-logic). This removes the wait for both new and pending matches. Check the property even if the project's name still says “Seven Days”.
 3. In **Editor**, replace the complete contents of `appsscript.json` with the chosen manifest and save. The manifest enables Gmail v1, V8, and the project's single OAuth scope. It defaults to Pacific time. For a standard Cloud project you manage yourself, also [enable the Gmail API](https://developers.google.com/apps-script/guides/services/advanced). The default Apps Script Cloud project handles this automatically.
 4. Replace the starter `Code.gs` with the corresponding source and save. Confirm **Gmail** appears under **Services**. Keep the two projects separate so the archive script never needs the permanent-deletion permission.
 
@@ -71,7 +79,7 @@ For the archive project only, first create these exact nested labels in Gmail. C
 
 1. Select **preview** in the function menu and click **Run**. Review the Google account, developer, and requested permission. Google may show an unverified-app warning for a personal script. Continue only if you have reviewed the source and recognize the project and owner.
 2. Check the **Execution log** for the built-in checks, a summary with `live: false`, and **Execution completed**. Preview reads real mail and makes no mailbox or timer-state changes. It reports counts, so inspect your inbox or Spam manually if you need to review the actual messages.
-3. After reviewing the results, run the scheduled function from the table once. The archive function can move eligible mail immediately. The first live spam scan starts new timers. A preview never starts a timer.
+3. Check the Spam summary's `mode` and `due` count. A new seven-day installation will have no mature timers. In first-scan mode even the first live run can permanently delete mail. Leave the trigger off until you accept the results. Testing requires only the preview.
 4. Open **Triggers → Add Trigger**. Select the scheduled function, **Head → Time-driven → Hour timer → Every hour**. Choose a failure notification frequency, save, and confirm a single time-based trigger. No web app deployment is required.
 5. Check **Executions** after the first scheduled run. Verify the correct time-driven function and a fresh [summary](docs/maintenance.md#read-an-execution) with `live: true`. Repeat these instructions in a separate new project if you want the other automation.
 
