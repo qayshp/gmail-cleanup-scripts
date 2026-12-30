@@ -160,11 +160,15 @@ function fetchText_(url, options, service, retry, stage) {
       // Use the later applicable deadline. Missing primary reset or malformed
       // timing means no inline retry. Never sleep on manual or private requests.
       const seconds = value => /^\d{1,12}$/.test(String(value)) ? Number(value) * 1000 : NaN;
-      const at = Math.max(now + (after !== undefined ? seconds(after) : empty ? 0 : 60000),
-                          empty ? seconds(reset) : 0) + 1000;
+      const delay = after !== undefined ? seconds(after) : empty ? 0 : 60000;
+      const primary = empty ? seconds(reset) : 0;
+      const complete = Number.isFinite(delay) && Number.isFinite(primary);
+      // A malformed companion header cannot cancel a known minimum cooldown.
+      const deadlines = [now + delay, primary].filter(t => Number.isFinite(t) && t > now);
+      const at = complete || deadlines.length ? Math.max(now, ...deadlines) + 1000 : NaN;
       const retryAt = Number.isFinite(at) ? new Date(at).toISOString() : 'unknown';
       console.warn(JSON.stringify({stage,status,retryAt}));
-      if (retry && !retry.used && at <= retry.deadline) {
+      if (complete && retry && !retry.used && at <= retry.deadline) {
         retry.used = true;
         Utilities.sleep(at - now);
         return fetchText_(url, options, service, retry, stage);

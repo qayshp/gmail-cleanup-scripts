@@ -325,3 +325,19 @@ test('manual checks, bad timing and ordinary denials never sleep or bypass verif
   assert.throws(changed.scheduled,/source pin/);
   assert.deepEqual(changed.writes,[]);
 });
+
+test('incomplete timing disables inline retry but retains the valid minimum cooldown',()=>{
+  for (const headers of [
+    {'X-RateLimit-Remaining':'0','Retry-After':'40'},
+    {'X-RateLimit-Remaining':'0','Retry-After':'invalid','X-RateLimit-Reset':'1700000040'}
+  ]) {
+    const r=throttledRun([headers]);
+    r.scheduled();
+    assert.deepEqual(r.waits,[]);
+    assert.equal(r.kv.RETRY_AT,'1700000041000');
+    r.tick(40000);
+    r.scheduled();
+    assert.equal(r.calls.length,2);
+    assert.deepEqual(r.writes,[]);
+  }
+});

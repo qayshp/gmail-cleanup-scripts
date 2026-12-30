@@ -61,7 +61,7 @@ Before writing, the updater verifies the release, repository and tag through the
 
 ### Scheduled rate limits
 
-The revised updater logs the public request stage (release, repository, tag or source), HTTP status and UTC retry time when known. A 429 or a 403 with exhausted quota or Retry-After qualifies. Other 403 responses fail immediately. For an exhausted quota wait for the reset time, honoring any longer Retry-After. For a 429 without timing or an exhausted-quota signal, allow one minute. Add one second for clock boundaries. Invalid timing or a missing primary reset disables the inline retry.
+The revised updater logs the public request stage (release, repository, tag or source), HTTP status and UTC retry time when known. A 429 or a 403 with exhausted quota or Retry-After qualifies. Other 403 responses fail immediately. For an exhausted quota wait for the reset time, honoring any longer Retry-After. For a 429 without timing or an exhausted-quota signal, allow one minute. Add one second for clock boundaries. Invalid timing or a missing primary reset disables the inline retry. A valid companion deadline still sets a minimum cooldown.
 
 One scheduled execution can repeat **one failed public read** if the wait ends within its first two minutes. This leaves roughly four minutes of the [six-minute runtime](https://developers.google.com/apps-script/guides/services/quotas) for the remaining checks and writes. No private write is retried by this mechanism. Longer or repeated limits defer to the hourly trigger. A known deadline is stored as epoch milliseconds in `RETRY_AT`. Checks before it skip network access. The following eligible trigger starts verification from scratch. Shared quota can still be exhausted then.
 
