@@ -600,3 +600,68 @@ test('the full-mail scope is isolated to the spam manifest', () => {
     ]);
   }
 });
+
+test('new link and notice searches catch up once, respecting delays, expiry and warning text', () => {
+  const colgate = 'noreply@colgate.com';
+  const social = 'close_friend_updates@facebookmail.com';
+  const renewal = 'no-reply@notify.onlyfans.com';
+  const link = 'The download link will expire after 10 minutes.';
+  const reminder = 'Your subscription will expire in 2 days. Enable Renewal';
+  const rows = [
+    {...mail('link', 'Colgate Download Your Data', 24*hour-1, colgate), snippet:link},
+    {...mail('incident', 'Colgate Download Your Data', week, colgate), snippet:link+' Suspicious activity'},
+    mail('other', 'Colgate Download Your Data', week, colgate),
+    mail('post', '"Sample" by Example', week-1, social),
+    mail('tag', 'Example was tagged in a post: "Sample"', week-1, social),
+    mail('reply', 'Re: Example commented on a post', week, social),
+    mail('warning', 'Security alert', week, social),
+    {...mail('expire', 'Your Subscription Will Expire', week-1, renewal), snippet:reminder},
+    {...mail('later', 'Your Subscription Will Expire', week, renewal), snippet:reminder.replace('2 days','30 days')},
+    {...mail('payment', 'Your Subscription Will Expire', week, renewal), snippet:reminder+' Payment failed'},
+  ];
+  const {app,state,data,api}=load('archive',rows,owner,[...labels,routine]);
+  const queries=[];
+  api.list=(_, {q})=>{
+    queries.push(q);
+    return {messages:rows.filter(m=>q.includes('from:'+m.payload.headers[0].value) ||
+      (q.includes('subject:colgate') && m.payload.headers[0].value===colgate)).map(({id})=>({id}))};
+  };
+  app.preview();
+  assert.equal(data.linkNoticeScan,undefined);
+  app.archiveExpired();
+  assert.deepEqual(state.modified,[]);
+  for(const sender of [social,renewal,colgate]) {
+    assert.ok(queries.some(q=>q.includes('from:'+sender)&&!q.includes('after:')));
+  }
+  queries.length=0;
+  state.now++;
+  app.archiveExpired();
+  assert.deepEqual(state.modified.sort(),['expire','link','post','tag']);
+  assert.ok(!queries.some(q=>q.includes('from:'+social)&&!q.includes('after:')));
+  assert.ok(rows[0].labelIds.includes('aged'));
+  assert.ok(rows[3].labelIds.includes('routine'));
+});
+
+test('personalized Paramount variant rechecks cached misses and retains date and identity safeguards', () => {
+  const subject='Hi tester , Youur Accouunt Paramount+ Will-Be Removed Today ✔️';
+  const from='"Paramount+®" <demo@unrelated.example>';
+  const sample=(id,title=subject,sender=from)=>({...mail(id,title,hour,sender),labelIds:['SPAM']});
+  for (const mode of ['FIRST_SCAN','SEVEN_DAYS']) {
+    const rows=[sample('match'),sample('wrong',subject.replace('tester','another')),
+      sample('forward','Fwd: '+subject),sample('provider',subject,from.replace('unrelated.example','paramount.com')),
+      {...sample('zero'),internalDate:'0'}, {...sample('star'),labelIds:['SPAM','STARRED']}];
+    const {app,data,state}=load('spam',rows);
+    data.SPAM_MODE=mode;
+    data['spam7.match']='skip';
+    app.preview();
+    assert.equal(data['spam7.match'],'skip');
+    app.cleanSpam();
+    assert.equal(data['spam7.wrong'],'skip:2');
+    if(mode==='SEVEN_DAYS') {
+      assert.deepEqual(state.deleted,[]);
+      state.now+=week;
+      app.cleanSpam();
+    }
+    assert.deepEqual(state.deleted,['match']);
+  }
+});

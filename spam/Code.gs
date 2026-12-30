@@ -10,7 +10,7 @@ function ownerEmail_() {
   return owner;
 }
 
-function photoName_() {
+function ownerName_() {
   const local = ownerEmail_().split('@')[0].normalize('NFKC').toLowerCase().replace(/[^a-z0-9]/g, '');
   if (!local) throw Error('OWNER_EMAIL must contain an alphanumeric local part');
   return local;
@@ -18,6 +18,8 @@ function photoName_() {
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const PREFIX = 'spam7.';
+// Re-evaluate old negative results once. Existing observation records stay intact.
+const SKIP = 'skip:2';
 
 function preview() { scan_(false); }
 function cleanSpam() { scan_(true); }
@@ -46,9 +48,10 @@ function campaign_(from, subject) {
   if (name === 'nortonsecurityalert' && /^your norton account has been suspended(?: \d{2} \d{2} \d{4})?$/.test(s)) return 'norton';
   if (name === 'samsclub' && s.includes('your sams club plus membership has expired renew for just 9 99 today')) return 'sams';
   if (name === 'paramount' && s.includes('membership has expiired youur accouunt paramount will be removed today')) return 'paramount';
+  if (name === 'paramount' && s === 'hi ' + ownerName_() + ' youur accouunt paramount will be removed today') return 'paramount';
   if (name === 'enduranceauto' && /urgent lock in your \d{4} endurance pricing 300 off ends soon/.test(s)) return 'endurance';
   if (name === 'paymentdeclined' && /we have to suspend your account today|your cloud account has been locked|final notice your files will be deleted today/.test(s)) return 'payment';
-  if (/(blocked|locked|suspended).*your photos and videos will be (deleted|removed)/.test(s) && name === photoName_()) return 'photos';
+  if (/(blocked|locked|suspended).*your photos and videos will be (deleted|removed)/.test(s) && name === ownerName_()) return 'photos';
   return '';
 }
 
@@ -133,7 +136,7 @@ function scan_(live) {
     let cost = 0;
     for (const id of order) {
       const key = PREFIX + id;
-      if (live && saved[key] === 'skip') continue;
+      if (live && saved[key] === SKIP) continue;
       if (cost >= 4800) { Utilities.sleep(61000); cost = 0; }
       const m = api.meta(id);
       cost += 20;
@@ -147,7 +150,7 @@ function scan_(live) {
       }
       const rule = candidate_(m);
       if (!rule) {
-        if (live && !campaign_(header_(m.payload,'from'),header_(m.payload,'subject'))) store.setProperty(key,'skip');
+        if (live && !campaign_(header_(m.payload,'from'),header_(m.payload,'subject'))) store.setProperty(key,SKIP);
         else if (live && saved[key]) store.deleteProperty(key);
         continue;
       }
@@ -156,7 +159,7 @@ function scan_(live) {
       // Immediate mode still compares two independent reads of this same message.
       let record = {id:id,thread:m.threadId,version:String(m.historyId),rule:rule,since:now};
       if (!firstScan) {
-        const prior = saved[key] && saved[key] !== 'skip' ? JSON.parse(saved[key]) : null;
+        const prior = saved[key] && saved[key] !== 'skip' && saved[key] !== SKIP ? JSON.parse(saved[key]) : null;
         if (!same_(m,prior)) {
           if (live) store.setProperty(key, JSON.stringify(record));
           continue;
@@ -187,9 +190,10 @@ function selfTest_() {
     ['Norton Security ALERT','Your Norton Account Has Been Suspended 26-12-2026','norton'],
     ["Sam'sClub","Your Sam's Club Plus Membership has Expired - Renew for Just $9.99 Today!",'sams'],
     ['**Paramount+**','Membership Has Expiired ! Youur Accouunt Paramount+ Will-Be Removed Today','paramount'],
+    ['Paramount+®','Hi ' + ownerName_() + ' , Youur Accouunt Paramount+ Will-Be Removed Today ✔️','paramount'],
     ['Endurance_Auto','Urgent: Lock In Your 2026 Endurance Pricing + $300 OFF — Ends Soon!','endurance'],
     ['𝗣aym𝗲nt_Declin𝗲d','Sorry, We Have To Suspend Your Account Today!','payment'],
-    [photoName_(),"We've blocked your account! Your photos and videos will be deleted on Friday",'photos']
+    [ownerName_(),"We've blocked your account! Your photos and videos will be deleted on Friday",'photos']
   ];
   for (const [name,s,expected] of samples) {
     check(campaign_(name+' <test@unrelated.example>',s) === expected);

@@ -6,12 +6,12 @@ Open [My Projects](https://script.google.com/home) in the intended Google accoun
 
 | Project name | Source | Single hourly trigger | Script Properties used for state |
 | --- | --- | --- | --- |
-| Gmail Delayed Archive | [archive/Code.gs](../archive/Code.gs) | `archiveExpired` | `lastSuccess`, `githubSuccess`, optional `noticeSuccess` and `noticeDay` |
+| Gmail Delayed Archive | [archive/Code.gs](../archive/Code.gs) | `archiveExpired` | `lastSuccess`, `githubSuccess`, optional `noticeSuccess`, `noticeDay` and `linkNoticeScan` |
 | Gmail Spam Cleanup | [spam/Code.gs](../spam/Code.gs) | `cleanSpam` | Optional `SPAM_MODE` and `spam7.` followed by a Gmail message ID |
 
 Older installations may still be named **Gmail Spam Cleanup - Seven Days**. Always check the [effective mode](#choose-or-change-the-wait) in the execution summary. The name and the `spam7.` storage prefix stay the same when timing changes.
 
-The original private installations held the owner address, GitHub login and photo-scam display name in code. This public version gets **OWNER_EMAIL** and **GITHUB_USERNAME** from Script Properties and derives the photo display name from the mailbox name. Test identities are synthetic.
+The original private installations held the owner address, GitHub login and photo-scam display name in code. This public version gets **OWNER_EMAIL** and **GITHUB_USERNAME** from Script Properties and derives the photo display name and personalized Paramount greeting from the mailbox name. Test identities are synthetic.
 
 For the [optional updater](deployment.md), find the private project with an hourly `syncRelease` trigger. Check its `INSTALLED` property for the last verified mail release and inspect **Executions** for later failures. Run `previewSync` to check the live mail files against GitHub without writing anything. Check the [updater revision separately](deployment.md#maintain-the-updater).
 
@@ -35,7 +35,7 @@ A busy script lock can end a run normally without a summary. Archive self-checks
 
 All archive rules skip messages with a missing sender or subject, or conflicting From, Subject or GitHub actor headers. Identical duplicates are safe to collapse. Taking the first header alone could hide a human reply.
 
-**Codes and sign-ins.** `kind_` checks subject and snippet for recognized incident warnings first. “We blocked a suspicious sign-in” overrides a code subject. “If you didn't request this code, ignore it” still allows archiving. Codes, supported Google Voice forwards and short-lived links wait 24 hours, including Sony's exact “Request to Sign In with Passkey”. Recognized passkey changes stay visible. Routine sign-ins, including Todoist's specific new-device notice, wait 72 hours. New wording and warnings beyond the snippet can escape detection.
+**Codes and sign-ins.** `kind_` checks subject and snippet for recognized incident warnings first. “We blocked a suspicious sign-in” overrides a code subject. “If you didn't request this code, ignore it” still allows archiving. Codes, supported Google Voice forwards and short-lived links wait 24 hours, including Sony's exact “Request to Sign In with Passkey”. Recognized passkey changes stay visible. Colgate data downloads require the exact sender and subject and a snippet confirming the link expires after ten minutes. They use the 24-hour code window. Routine sign-ins, including Todoist's specific new-device notice, wait 72 hours. New wording and warnings beyond the snippet can escape detection.
 
 ### Optional routine notices
 
@@ -45,9 +45,11 @@ Create the nested Gmail label `Cleanup/Automated/Routine notices` to opt in. An 
 | --- | --- |
 | 48 hours | Seattle City Light peak kW or kWh alerts and USPS daily digests or mail delivery confirmations |
 | 72 hours | Selected purchase, expense or deposit confirmations from American Express, Capital One, BECU, GreenFi and Synchrony |
-| 168 hours | Seattle Schools Source progress and detailed attendance reports |
+| 168 hours | Seattle Schools Source progress and detailed attendance reports, Facebook close-friend post activity and the specific subscription reminder with two days left and an invitation to enable renewal |
 | Day after receipt | Google Calendar daily agenda and King County Metro single-trip cancellations or restorations for today |
 | Day after class | CorePower substitute requests with a valid class date and matching weekday in the subject |
+
+On the first successful live run with Routine notices enabled, `linkNoticeScan` records completion of an extra inbox search for older Colgate data downloads and the two new notice senders. All age, warning and label checks still apply. Preview leaves this marker unchanged. Later runs use normal windows. Colgate remains a code rule even without the optional label.
 
 Date rules use `America/Los_Angeles` even across daylight saving changes. Once per Pacific date the script searches those senders without a lower age bound. A request can arrive weeks before its class. Once `noticeDay` records today's successful scan, another preview skips that daily search.
 
@@ -73,9 +75,9 @@ A message must already be in Spam. Gmail's own retention applies independently t
 
 | Rule | Display name | Subject clue |
 | --- | --- | --- |
-| photos | `photoName_` takes the part of OWNER_EMAIL before @, normalizes it and keeps lowercase ASCII letters and digits | Blocked, locked or suspended account followed by a threat to delete or remove photos and videos |
+| photos | `ownerName_` takes the part of OWNER_EMAIL before @, normalizes it and keeps lowercase ASCII letters and digits | Blocked, locked or suspended account followed by a threat to delete or remove photos and videos |
 | payment | Payment Declined | Suspension today, locked cloud account or a final notice of file deletion today |
-| paramount | Paramount | The particular “Expiired”, “Youur”, “Accouunt” removal template |
+| paramount | Paramount | The “Expiired” template or the exact personalized “Hi” greeting with the mailbox name, “Youur Accouunt” and the removal threat |
 | norton | Norton Security Alert | Suspended Norton account, optionally followed by a numeric date |
 | sams | Sam's Club | Plus membership expiration and the $9.99 renewal pitch |
 | endurance | Endurance Auto | Urgent year-specific pricing pitch with $300 off and an ending-soon claim |
@@ -97,7 +99,7 @@ Brand mentions, generic payment failures and medical offers alone do not qualify
 
 ### Checks in both modes
 
-- `scan_` obtains a lock, runs `selfTest_`, verifies the owner and pages through Spam, excluding starred mail and Gmail-detected attachments. Each property stores either `skip` for a nonmatching immutable sender and subject, or the message and thread IDs, rule, first observation time and message version. These values are private and should stay out of Git.
+- `scan_` obtains a lock, runs `selfTest_`, verifies the owner and pages through Spam, excluding starred mail and Gmail-detected attachments. Each property stores either `skip:2` for a nonmatching immutable sender and subject, or the message and thread IDs, rule, first observation time and message version. These values are private and should stay out of Git.
 - `candidate_` requires `SPAM`. It allows only `UNREAD` and the standard category labels alongside it. Important, any personal label or any other additional label prevents deletion. Leaving the eligible list clears the record on the next live pass.
 - `finish_` requires a one-message thread and fetches the message again. `same_` rechecks message and thread IDs, Gmail [historyId](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages), Spam status, labels and rule against the timer or this scan's metadata. A missing, invalid or future receipt time blocks deletion. `attached_` checks the MIME tree recursively.
 - A failed final check clears any saved timer on a live pass. A later match must qualify again under the active mode. An API exception interrupts the scan instead.
@@ -109,7 +111,7 @@ For a managed installation, follow [Publish an update](deployment.md#publish-an-
 
 1. Record the current Git commit and privately retain both installed files. Review any differences from Git and the current properties. Check **Executions** for running jobs. Before editing a live project, pause its timer by removing only that trigger. A **Head** trigger runs saved edits, including partially completed changes.
 2. When migrating from the private originals, set `OWNER_EMAIL` in both projects and `GITHUB_USERNAME` in the archive project. Keep the existing archive checkpoints and pending spam timers. If there are too many properties for the editor, a temporary private setup function can merge just the new keys with [setProperties(values, false)](https://developers.google.com/apps-script/reference/properties/properties). Remove the temporary function afterward.
-3. Apply the source and manifest from the same reviewed commit. Confirm the scope and Gmail v1 service. A changed spam rule will not revisit cached `skip` entries in live mode. Preview still evaluates them. For an intentional rescan clear only the relevant skip entries. Removing a timer resets the wait only in seven-day mode.
+3. Apply the source and manifest from the same reviewed commit. Confirm the scope and Gmail v1 service. The personalized Paramount update rechecks legacy `skip` entries and saves remaining misses as `skip:2`. Preview ignores the cache. Preserve existing timers. Future campaign changes must review the cache version before rollout. A missing or zero Gmail internal date blocks deletion even in first-scan mode. Removing a timer resets the wait only in seven-day mode.
 4. Run the local tests and the project's `preview`. Review counts and inspect the relevant mail in Gmail before enabling a new rule. Never shorten the production timer to test a deletion.
 5. Recreate one hourly trigger for the correct function, then [verify its summary](#read-an-execution). For a manual installation record the installed commit privately, for example in a `SOURCE_COMMIT` Script Property. This optional note is maintained by hand. For a managed installation use the updater's `INSTALLED` record.
 

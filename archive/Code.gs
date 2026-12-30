@@ -21,6 +21,8 @@ const NOTICES = [
   [72, 'noreply@becualerts.org', /^You have (?:received 1 large account deposit|incurred 1 large expense)\.$/i],
   [72, 'hi@t.greenfi.com', /^Your transfer has been successfully deposited$/i],
   [72, 'ppv@servicing.synchrony.com', /^You made a purchase with your PayPal Cashback World Mastercard®\.$/i],
+  [168, 'close_friend_updates@facebookmail.com', /^(?:Update for you (?:about|from) .+|".+" (?:by|in a post with) .+|[^:]+: ".+"|.+ (?:commented on|was tagged in) a post.*)$/i],
+  [168, 'no-reply@notify.onlyfans.com', /^Your Subscription Will Expire$/i, /\bwill expire in 2 days\. Enable Renewal\b/i],
   [168, 'sourcesupport@seattleschools.org', /^\[FERPA\] (?:Detailed attendance report for .+|Progress Report From .+)$/i],
   ['day', 'calendar-notification@google.com', /^Daily Agenda for .+ as of (?:1[0-2]|[1-9])(?::[0-5]\d)?\s*[ap]m$/i],
   ['day', 'kcmetro-alerts@subscriptions.kingcounty.gov', /^Metro Transit Alert - .+ trip to .+ scheduled at \d{1,2}:\d{2} [AP]M from .+ is (?:not operating|restored and operating) today\.$/i],
@@ -44,7 +46,9 @@ function classDay_(match) {
 
 function noticeDue_(rule, subject, snippet, received, now, today) {
   if (!(received > 0 && received <= now)) return false;
-  const [delay, , pattern] = rule;
+  const [delay, , pattern, detail] = rule;
+  if (/^(?:re|fw|fwd):/i.test(subject.trim())) return false;
+  if (detail && !detail.test(snippet)) return false;
   // Class requests can pad the day or time with a second space in the raw header.
   const title = delay === 'class' ? subject.trim().replace(/\s+/g, ' ') : subject.trim();
   const match = title.match(pattern);
@@ -135,6 +139,11 @@ function runArchive_(apply) {
     const today = noticeLabel ? pacificDay_(now) : '';
     const dailyScan = noticeLabel && props.getProperty('noticeDay') !== today;
     if (noticeLabel) {
+      // Revisit older examples once without widening the general age windows.
+      if (!props.getProperty('linkNoticeScan')) {
+        queries.push('in:inbox -is:starred from:noreply@colgate.com subject:"Colgate Download Your Data"',
+                     'in:inbox -is:starred {from:close_friend_updates@facebookmail.com from:no-reply@notify.onlyfans.com}');
+      }
       const lastNotice = Number(props.getProperty('noticeSuccess')) || now - 7 * 24 * HOUR;
       queries.push(...noticeQueries_(lastNotice, now, dailyScan));
     }
@@ -195,7 +204,7 @@ function runArchive_(apply) {
     }
     if (apply) {
       const checkpoint = {lastSuccess: String(now), githubSuccess: String(now)};
-      if (noticeLabel) Object.assign(checkpoint, {noticeDay: today, noticeSuccess: String(now)});
+      if (noticeLabel) Object.assign(checkpoint, {noticeDay: today, noticeSuccess: String(now), linkNoticeScan: '1'});
       props.setProperties(checkpoint);
     }
     if (dailyScan) totals.dailyNoticeScan = today;
@@ -245,6 +254,8 @@ function kind_(from, subject, snippet) {
   if (a === 'sony@email03.account.sony.com' && s === 'request to sign in with passkey' &&
       !/passkey (?:was |has been |is )?(?:added|removed|changed|activated|deleted)|(?:added|removed|changed|activated|deleted) (?:a |your )?passkey/.test(h)) return 'codes';
   if (/^(re|fwd?|aw):|unusual|suspicious|breach|compromised|blocked|fraud|failed|denied|action (required|needed)|recover|password (reset|change)|passkey|security key|signed you out/.test(s)) return '';
+  if (a === 'noreply@colgate.com' && s === 'colgate download your data' &&
+      h.includes('download link will expire after 10 minutes')) return 'codes';
   if (a === 'no-reply@notify.todoist.com' && s === 'we noticed a new device logged in to your todoist account') return 'logins';
   const sms = a === 'voice-noreply@google.com' || a.endsWith('@txt.voice.google.com');
   const code = /(?:verification|one[ -]time|security|login|log in|sign[ -]?in|confirmation|authentication|access|temporary|verify|profile|email) (?:pass ?)?code\b|\bpasscode\b|log in with code|never ask you for this code/;
@@ -280,6 +291,8 @@ function github_(from, sender, username = githubUsername_()) {
 
 function checkRules_() {
   const cases = [
+    ['noreply@colgate.com', 'Colgate Download Your Data', 'Download link will expire after 10 minutes.', 'codes'],
+    ['noreply@colgate.com', 'Colgate Download Your Data', 'Export requested', ''],
     ['sony@email03.account.sony.com', 'Request to Sign In with Passkey', '', 'codes'],
     ['sony@email03.account.sony.com', 'Passkey Is Now Activated', '', ''],
     ['no-reply@notify.todoist.com', 'We noticed a new device logged in to your Todoist account', '', 'logins'],

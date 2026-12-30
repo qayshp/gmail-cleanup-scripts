@@ -1,6 +1,6 @@
 # Gmail cleanup scripts
 
-Keep a verification code in the inbox while it is useful. Keep a human reply in a GitHub thread even when a bot replies in the same thread. Archive routine notices when they expire and remove six specific scam templates already in Spam.
+Keep a verification code in the inbox while it is useful. Keep a human reply in a GitHub thread even when a bot replies in the same thread. Archive routine notices when they expire and remove six specific scam campaigns already in Spam.
 
 These are **two independent, private Google Apps Script projects**. Install either one or both. Each runs on Google's hourly timer and uses the advanced Gmail service. No AI subscription, mail forwarding, external server, or local scheduler is involved.
 
@@ -29,16 +29,16 @@ An [optional third project](docs/deployment.md) updates both mail projects from 
 | Mail | Earliest action |
 | --- | --- |
 | Recognized incident warnings in code messages, forwarded texts and sign-in notices | Leave in the inbox |
-| Recognized codes and sign-in links, including supported Google Voice forwards and Sony passkey sign-in requests | Archive at 24 hours |
+| Recognized codes and sign-in links, including supported Google Voice forwards and Sony passkey sign-in requests, plus ten-minute Colgate data downloads | Archive at 24 hours |
 | Recognized routine sign-in notices, including Todoist new-device notices | Archive at 72 hours |
 | Mail from `notifications@github.com` whose `X-GitHub-Sender` is your login or a recognized `[bot]` handle | Archive at 24 hours for recognized run failures, otherwise on the next matching scan |
 | Mail from that address with any other or missing actor | Leave in the inbox |
 | Optional · Seattle City Light peak usage and USPS daily digest or delivery | Archive at 48 hours |
 | Optional · Selected purchase, expense and deposit confirmations | Archive at 72 hours |
-| Optional · The Source progress and attendance reports | Archive at 7 days |
+| Optional · The Source progress and attendance reports, Facebook close-friend activity and selected two-day subscription reminders | Archive at 7 days |
 | Optional · Google daily agenda and Metro single-trip cancellations or restorations | Archive the next Pacific calendar day |
 | Optional · CorePower substitute requests | Archive the day after the **class date** in Pacific time |
-| [Six specific scam templates](docs/maintenance.md#the-six-campaigns) already in Spam | Delete after 168 unchanged hours from first observation by default, or on the first eligible scan if explicitly enabled |
+| [Six specific scam campaigns](docs/maintenance.md#the-six-campaigns) already in Spam | Delete after 168 unchanged hours from first observation by default, or on the first eligible scan if explicitly enabled |
 
 Times are thresholds. The [archive searches](docs/maintenance.md#archive-logic) use moving windows and can miss older mail or unfamiliar wording. The optional notices require specific sender and subject pairs. A person using AI under their own GitHub account is still identified by their account name. General newsletters, promotions and false-positive reviews stay manual.
 
@@ -63,7 +63,7 @@ For the archive project only, first create these exact nested labels in Gmail. C
 - `Cleanup/Automated/Expired codes and sign-ins`
 - `Cleanup/Automated/GitHub automation`
 
-To enable all five **optional** notice groups in the table, also create `Cleanup/Automated/Routine notices`. This label both enables the rules and identifies archived notices. On an existing installation the next run can archive older notices, including requests for past classes. Review the [search windows](docs/maintenance.md#archive-logic) before opting in.
+To enable all five **optional** notice groups in the table, also create `Cleanup/Automated/Routine notices`. This label both enables the rules and identifies archived notices. On an existing installation the next run can archive older notices, including requests for past classes and a one-time check for older Colgate downloads, close-friend activity and subscription reminders. Review the [search windows](docs/maintenance.md#archive-logic) before opting in.
 
 ### 2. Create and configure the private project
 
@@ -71,7 +71,7 @@ To enable all five **optional** notice groups in the table, also create `Cleanup
 2. Under **Project Settings**, enable **Show “appsscript.json” manifest file in editor**. In **Script Properties**, choose **Add script property** and enter the values below. Click **Save script properties**.
    - **OWNER_EMAIL** is your primary Gmail address, such as `tester@example.com`. Use the address returned by Gmail for your account. An alias can fail the account check.
    - **GITHUB_USERNAME** is your GitHub login without the leading `@`, such as `example-owner`. The spam script does not need it.
-   - **SPAM_MODE** applies only to Spam. Leave it unset or use `SEVEN_DAYS` for the default. Choose `FIRST_SCAN` only after reviewing [the six patterns and safeguards](docs/maintenance.md#spam-logic). This removes the wait for both new and pending matches. Check the property even if the project's name still says “Seven Days”.
+   - **SPAM_MODE** applies only to Spam. Leave it unset or use `SEVEN_DAYS` for the default. Choose `FIRST_SCAN` only after reviewing [the six campaigns and safeguards](docs/maintenance.md#spam-logic). This removes the wait for both new and pending matches. Check the property even if the project's name still says “Seven Days”.
 3. In **Editor**, replace the complete contents of `appsscript.json` with the chosen manifest and save. The manifest enables Gmail v1, V8, and the project's single OAuth scope. It defaults to Pacific time. For a standard Cloud project you manage yourself, also [enable the Gmail API](https://developers.google.com/apps-script/guides/services/advanced). The default Apps Script Cloud project handles this automatically.
 4. Replace the starter `Code.gs` with the corresponding source and save. Confirm **Gmail** appears under **Services**. Keep the two projects separate so the archive script never needs the permanent-deletion permission.
 
