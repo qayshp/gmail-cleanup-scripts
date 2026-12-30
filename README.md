@@ -9,6 +9,8 @@ These are **two independent, private Google Apps Script projects**. Install eith
 | [Gmail Delayed Archive](archive/Code.gs) | Archives individual messages and adds a recovery label. Preserves the read state. | `gmail.modify` |
 | [Gmail Spam Cleanup](spam/Code.gs) | Permanently deletes individual messages directly from Spam after final checks. Defaults to seven unchanged days. | Full Gmail access |
 
+For the protected GitHub Actions path, follow [OAuth setup and controlled cutover](docs/actions.md). Keep the old updater installed and pause its trigger before the first Actions release.
+
 An [optional third project](docs/deployment.md) updates both mail projects from stable GitHub releases published by the repository owner. Ordinary pushes and pull requests leave the installed scripts alone. The updater itself is maintained manually. To enable [scheduled rate-limit recovery](docs/deployment.md#scheduled-rate-limits) on an older installation, [upgrade the updater](docs/deployment.md#maintain-the-updater) separately.
 
 > [!WARNING]
@@ -85,15 +87,16 @@ To enable all five **optional** notice groups in the table, also create `Cleanup
 
 ## Test and maintain
 
-Use Node.js 20 or later from the repository root. There is no build or package installation. The tests use synthetic messages, a fake clock and in-memory services. They need no network or credentials.
+Use a full clone with Git history, Python 3.10+ and Node.js 24 from the repository root. There is no build or package installation. The tests use synthetic messages, a fake clock and in-memory services. They use local loopback for the simulated OAuth callback and need no external services or credentials.
 
 ```sh
-node --test test/cleanup.test.mjs test/sync.test.mjs
+node --test test/cleanup.test.mjs test/sync.test.mjs test/deploy.test.mjs
+python3 -B -m unittest discover -s test -p setup_test.py
 ```
 
-The [GitHub Actions workflow](.github/workflows/test.yml) runs the same command on pushes and pull requests using Node.js 24 on Linux. It has read-only repository access, no Google credentials and no deployment step. [Check the results](https://github.com/qayshp/gmail-cleanup-scripts/actions/workflows/test.yml) for the exact commit before publishing a release.
+The [GitHub Actions workflow](.github/workflows/test.yml) runs the same commands on pushes and pull requests using Node.js 24 on Linux. It has read-only repository access, no Google credentials and no deployment step. [Check the results](https://github.com/qayshp/gmail-cleanup-scripts/actions/workflows/test.yml) for the exact commit before publishing a release.
 
-For a rule change, add a matching example and a near miss, run both suites and update the relevant guide in the same change. See [AGENTS.md](AGENTS.md) for shared review and deployment rules. The offline tests check the generated queries but cannot validate Gmail search results or live authorization.
+For a rule change, add a matching example and a near miss, run all suites and update the relevant guide in the same change. See [AGENTS.md](AGENTS.md) for shared review and deployment rules. The offline tests check the generated queries but cannot validate Gmail search results or live authorization.
 
 ## Google references
 

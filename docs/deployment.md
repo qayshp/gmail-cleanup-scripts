@@ -1,5 +1,7 @@
 # Deploy from GitHub releases
 
+For the protected [GitHub Actions deployment](actions.md), use its cutover and verification procedure. The instructions below describe the original Apps Script writer. Never enable both writers together.
+
 Use this optional setup when you run **both** mail projects. A third, private Apps Script checks GitHub hourly. Publish a stable release to update the mail scripts. A commit, merge, tag alone, draft or prerelease won't start an update. The updater never updates itself.
 
 Check [the tested revisions](status.md) first. Pick the mail release and updater revision separately. The controller keeps the broad project-edit permission inside Google. A change to the release checks themselves requires a separate manual review.

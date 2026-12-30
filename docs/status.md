@@ -11,14 +11,21 @@ git ls-remote --heads --tags origin
 git log -5 --oneline origin/main
 git rev-parse HEAD
 node --version
-node --test test/cleanup.test.mjs test/sync.test.mjs
+node --test test/cleanup.test.mjs test/sync.test.mjs test/deploy.test.mjs
+python3 -B -m unittest discover -s test -p setup_test.py
 ```
 
 Tests run against the **working tree**. If it differs from `origin/main`, record the difference or use a separate clean clone. Check [releases](https://github.com/qayshp/gmail-cleanup-scripts/releases), [issues](https://github.com/qayshp/gmail-cleanup-scripts/issues) and [pull requests](https://github.com/qayshp/gmail-cleanup-scripts/pulls) for changes since the checkpoint. A fork has its own release history.
 
+## Protected Actions migration · 2026-12-30 Pacific time
+
+This plan supersedes the proposed manual updater upgrade below for the Actions trial. Keep the updater installed. Start with [setup and cutover](actions.md). No production credentials or Google changes were made. Environment creation returned HTTP 403 under the integration. The owner must run the setup helper locally. Do not publish either candidate before the protected preview and updater pause.
+
+At [4e70c31](https://github.com/qayshp/gmail-cleanup-scripts/commit/4e70c31), [authenticated discovery](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52825313424) verified v1.1.1 on GitHub and skipped both production jobs. Linux, Node 24.22.3 and Python 3.12 passed 46 Node tests and two Python tests. Actionlint 1.7.7 accepted both workflows. Independent reproduction passed and identified a missing self-review check, now covered by the environment test. Simulated OAuth and scheduled runs verified both upgrades and repeat runs without duplicate writes. No live OAuth exchange, protected approval, write or scheduled Google execution has been verified. First require a clean v1.1.1 preview. Then verify v1.1.2 at `eb5571449b4a23ea921cb9bbecc4163b46ee3a2e` before v1.1.3 at `5cdae3c6ba4ec3a013c303f86abaafda16e19f42`.
+
 ## Follow-up mail rules · 2026-12-30 Pacific time
 
-**Keep the deployment test pinned.** The approved v1.1.2 candidate is [eb55714](https://github.com/qayshp/gmail-cleanup-scripts/commit/eb5571449b4a23ea921cb9bbecc4163b46ee3a2e), with [passing CI](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52727354186). A simulated scheduled upgrade from v1.1.1 wrote archive only, then skipped the installed tag. No live upgrade or release was observed. Private browser access failed before sign-in. Follow the recovery checklist below using that exact commit for both updater and tag. Do not publish the follow-up until the scheduled v1.1.2 verification is recorded.
+**Keep the deployment test pinned.** The approved v1.1.2 candidate is [eb55714](https://github.com/qayshp/gmail-cleanup-scripts/commit/eb5571449b4a23ea921cb9bbecc4163b46ee3a2e), with [passing CI](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52727354186). A simulated scheduled upgrade from v1.1.1 wrote archive only, then skipped the installed tag. No live upgrade or release was observed. Private browser access failed before sign-in. The earlier updater-only plan below is historical. Keep this exact release pin for Actions. Do not publish the follow-up until the scheduled v1.1.2 verification is recorded.
 
 The follow-up changes both mail packages. See [notice searches](maintenance.md#optional-routine-notices) and [Spam checks](maintenance.md#spam-logic). No manifest or updater change. Linux and Node 24.22.3 passed 42 offline tests including the new boundaries, cached misses, both deletion modes and rejection of zero dates. These simulations cannot establish actual query results or live deletion. Before the next approved release verify both package diffs, CI and effective private settings. Expect both packages to change. Check the one-time inbox search, subsequent normal windows, protected messages and final execution summaries. Never force a deletion for testing.
 

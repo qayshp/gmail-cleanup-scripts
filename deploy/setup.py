@@ -44,7 +44,7 @@ def api(path, method='GET', data=None):
 
 def protected(info, policies):
     rules = [p for p in info['protection_rules'] if p['type'] == 'required_reviewers']
-    return (len(rules) == 1 and
+    return (len(rules) == 1 and rules[0].get('prevent_self_review') is False and
             [(r['type'], r['reviewer']['id']) for r in rules[0]['reviewers']] == [('User', 714080)]
             and info['deployment_branch_policy'] == {'custom_branch_policies': True, 'protected_branches': False}
             and policies['total_count'] == 1 and policies['branch_policies'][0]['name'] == 'main'
@@ -64,7 +64,7 @@ def environment():
 
 def verify():
     require(protected(api(ENV), api(ENV + '/deployment-branch-policies')),
-            'Review production protections. Require qayshp alone and only the main branch.')
+            'Review production protections. Require qayshp alone, allow self-review and restrict to the main branch.')
     print('Verified production reviewer and main-only access.')
 
 

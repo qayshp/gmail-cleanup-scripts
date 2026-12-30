@@ -10,13 +10,16 @@ from deploy import setup
 
 class SetupTest(unittest.TestCase):
     def test_protection(self):
-        info = {'protection_rules':[{'type':'required_reviewers','reviewers':[
+        info = {'protection_rules':[{'type':'required_reviewers','prevent_self_review':False,'reviewers':[
             {'type':'User','reviewer':{'id':714080}}]}],
             'deployment_branch_policy':{'custom_branch_policies':True,'protected_branches':False}}
         rules = {'total_count':1,'branch_policies':[{'name':'main','type':'branch'}]}
         self.assertTrue(setup.protected(info,rules))
         self.assertFalse(setup.protected(info,dict(rules,total_count=2)))
         self.assertFalse(setup.protected(dict(info,protection_rules=[]),rules))
+        info['protection_rules'][0]['prevent_self_review']=True
+        self.assertFalse(setup.protected(info,rules))
+        info['protection_rules'][0]['prevent_self_review']=False
         rules['branch_policies'][0]['type']='tag'
         self.assertFalse(setup.protected(info,rules))
 

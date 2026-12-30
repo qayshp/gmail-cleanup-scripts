@@ -15,9 +15,11 @@ Start with the [project overview](README.md) and [status and next steps](docs/st
 
 ## Before handing off
 
-1. For behavior changes, add positive and near-miss tests. Check the Gmail query as well as the classifier. Run [both offline suites](README.md#test-and-maintain) from the root, then check the diff, links and referenced commands. Exercise release failures with simulated services.
+1. For behavior changes, add positive and near-miss tests. Check the Gmail query as well as the classifier. Run [all offline suites](README.md#test-and-maintain) from the root, then check the diff, links and referenced commands. Exercise release failures with simulated services.
 2. Update affected documentation in the same change. Put installation and user behavior in [README](README.md), rule rationale and recovery in [maintenance](docs/maintenance.md), updater decisions in [deployment](docs/deployment.md) and data handling in [privacy](PRIVACY.md).
 3. When evidence or direction changes, update [status](docs/status.md) with the date, tested revision, environment, method, result and limits. Preserve the reason for superseded approaches. Link active issues or PRs and leave the next check with a success condition. Label proposals separately from agreed work.
 4. Report local tests, pushed revision, released tag and observed Google state separately. Distinguish commands actually run from instructions reviewed. For an authorized [live update](docs/maintenance.md#upgrade-an-existing-installation), verify previews, trigger counts, handlers and execution summaries.
 
 For a milestone review, use the [documentation review checklist](https://gist.github.com/qayshp/0238dd40b2e951c3fa985c6e8af80c61) and ask a fresh reader to reproduce the baseline from the repository alone. Check other branches, worktrees, stashes, untracked and ignored files, side experiments and hosted artifacts. Preserve unique safe examples as regression tests. Keep restricted evidence in approved private storage and review public diffs, history, metadata and CI output for disclosures. Routine changes need only the affected sections.
+
+For [protected Actions deployments](docs/actions.md), review the workflow and runner on main separately from release data. Keep production secrets out of CI. Preserve the ordered pins, reviewer gate and single-writer handoff. Keep the legacy updater installed through independent production verification. A passing process status alone cannot establish mailbox outcomes.
