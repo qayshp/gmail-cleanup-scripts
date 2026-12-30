@@ -20,9 +20,12 @@ Tests run against the **working tree**. If it differs from `origin/main`, record
 
 | Component | Evidence | Limits |
 | --- | --- | --- |
-| [v1.1.0](https://github.com/qayshp/gmail-cleanup-scripts/releases/tag/v1.1.0) · [f1a0772](https://github.com/qayshp/gmail-cleanup-scripts/tree/f1a0772d1123f800c62bb3eabeabdac7630bd585) | The owner published the latest stable release. The source pin, lightweight tag and four public mail files matched the reviewed commit. [Branch CI](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52635852978) and [tag CI](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52636091152) passed. | Both mail projects changed only their `Code.gs` file. Neither manifest nor the updater changed from v1.0.1. |
-| Offline verification | All 35 tests passed on Windows with Node.js 24.18.0 from the clean checkout and an isolated tag export. An independent reader reproduced the tests and checked the handoff from the repository alone before publication. | The tests use simulated services. No real mailbox data is needed. |
+| [v1.1.1](https://github.com/qayshp/gmail-cleanup-scripts/releases/tag/v1.1.1) · [60d238d](https://github.com/qayshp/gmail-cleanup-scripts/tree/60d238dc26b0455234ba12fa24b19c6405781d75) | Verified latest stable release, owner, source pin, lightweight tag and all four downloadable files. [Branch CI](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52660082355) and [tag CI](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52660386481) passed. | Only `archive/Code.gs` changed in the mail packages since v1.1.0. |
+| [v1.1.0](https://github.com/qayshp/gmail-cleanup-scripts/releases/tag/v1.1.0) · [f1a0772](https://github.com/qayshp/gmail-cleanup-scripts/tree/f1a0772d1123f800c62bb3eabeabdac7630bd585) | The owner published this stable release. The source pin, lightweight tag and four public mail files matched the reviewed commit. [Branch CI](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52635852978) and [tag CI](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52636091152) passed. | Both mail projects changed only their `Code.gs` file. Neither manifest nor the updater changed from v1.0.1. |
+| Offline verification | All 35 tests passed on Windows with Node.js 24.18.0 from clean checkouts and isolated exports of both tags. An independent reader reproduced the v1.1.0 tests and checked the handoff from the repository alone before publication. | The tests use simulated services. No real mailbox data is needed. |
 | Private installation · v1.1.0 | Both Google package hashes matched v1.0.1 before deployment. Two scheduled checks deferred on GitHub rate limits. A third failed during repository verification. An editor retry of the existing `syncRelease` function installed both packages and logged `Verified v1.1.0`. | Manual retry through the updater. Trigger schedules and permissions were preserved. Completed can hide a deferral. Confirm the [final verification and installed revision](deployment.md#publish-an-update). |
+| Scheduled mail runs · v1.1.0 | The time-driven archive job passed 30 checks and archived eligible mail. The Spam preview passed 61 simulated checks. The time-driven run passed the same checks and deleted the expected eligible set. A separate mailbox comparison confirmed that other messages remained in Spam. | One authorized installation. Keep the actual message details and logs private. See the class request exception below. |
+| Private installation · v1.1.1 | After a rate limit, an editor retry of `syncRelease` updated only the archive project and logged `Verified v1.1.1`. The installed commit and both package hashes matched the release. Archive preview passed 30 checks. Each of the three projects retained one time-based Head trigger for its expected handler. | Both releases passed through the existing updater's checks. Neither demonstrated an unattended install. The updater source in Git remains identical to `cbfde00`. Its last independent installation comparison was on December 27. |
 
 ### Behavior and decisions
 
@@ -32,14 +35,18 @@ Tests run against the **working tree**. If it differs from `origin/main`, record
 
 **Patch for v1.1.1.** Raw Gmail subjects can pad a time or date with a second space. The message list collapsed those spaces, so a check based on the list missed the difference. A padded past request failed against v1.1.0. Normalizing whitespace only for class requests restored the expected matches in an authorized read-only comparison. A future class and a weekday mismatch stay visible. All 35 offline tests passed with the extended fixture. No Spam rule changed.
 
-**Next check.** Confirm the archive-only patch against v1.1.0, the installed release and the [mail summaries](maintenance.md#read-an-execution). A daily scan may have already checkpointed the Pacific date. Check the next day before concluding a newly supported class request was missed.
+**Next check.** Inspect the first [scheduled archive summary](maintenance.md#read-an-execution) after Pacific midnight and confirm `noticeDay` advanced. Compare newly expired and future requests with permission. The daily scan had already run before the patch. Existing misses were archived individually, so they cannot demonstrate the patched scheduled path.
 
-To compare a fresh checkout with v1.1.0, first fetch the earlier tags with the commands below. The first diff here should list only `archive/Code.gs` and `spam/Code.gs`. The second should show only the class whitespace fix at this checkpoint.
+**Proposed improvement.** Record which public request is rate-limited and the advertised retry time without logging URLs, raw headers or private settings. A successful manual sync can leave `THROTTLED` in place until the next successful scheduled run. Confirm it clears then. Keep the repository, release author and source checks intact.
+
+To compare a fresh checkout, first fetch the earlier tags with the commands below. The first diff here should list only `archive/Code.gs` and `spam/Code.gs`. The second should show only the class whitespace fix. The final diff should be empty at this checkpoint.
 
 ```sh
 git fetch --no-tags origin refs/tags/v1.1.0:refs/tags/v1.1.0
+git fetch --no-tags origin refs/tags/v1.1.1:refs/tags/v1.1.1
 git diff --name-only v1.0.1 v1.1.0 -- archive spam sync
-git diff v1.1.0 origin/main -- archive spam sync
+git diff v1.1.0 v1.1.1 -- archive spam sync
+git diff --exit-code v1.1.1 origin/main -- archive spam sync
 ```
 
 ### Artifact inventory
