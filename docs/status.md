@@ -16,15 +16,31 @@ node --test test/cleanup.test.mjs test/sync.test.mjs
 
 Tests run against the **working tree**. If it differs from `origin/main`, record the difference or use a separate clean clone. Check [releases](https://github.com/qayshp/gmail-cleanup-scripts/releases), [issues](https://github.com/qayshp/gmail-cleanup-scripts/issues) and [pull requests](https://github.com/qayshp/gmail-cleanup-scripts/pulls) for changes since the checkpoint. A fork has its own release history.
 
-## Release candidate · 2026-12-29 Pacific time
+## Release checkpoint · 2026-12-29 Pacific time
 
-The v1.1.0 working tree based on `fe4ce4e` changes both mail scripts. Neither manifest nor the updater changed from v1.0.1. All 35 offline tests passed on Windows with Node.js 24.18.0. The last confirmed live release at this checkpoint was v1.0.1. Verify the current tag and installed revision independently before assuming deployment.
+| Component | Evidence | Limits |
+| --- | --- | --- |
+| [v1.1.0](https://github.com/qayshp/gmail-cleanup-scripts/releases/tag/v1.1.0) · [f1a0772](https://github.com/qayshp/gmail-cleanup-scripts/tree/f1a0772d1123f800c62bb3eabeabdac7630bd585) | The owner published the latest stable release. The source pin, lightweight tag and four public mail files matched the reviewed commit. [Branch CI](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52635852978) and [tag CI](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52636091152) passed. | Both mail projects changed only their `Code.gs` file. Neither manifest nor the updater changed from v1.0.1. |
+| Offline verification | All 35 tests passed on Windows with Node.js 24.18.0 from the clean checkout and an isolated tag export. An independent reader reproduced the tests and checked the handoff from the repository alone before publication. | The tests use simulated services. No real mailbox data is needed. |
+| Private installation · v1.1.0 | Both Google package hashes matched v1.0.1 before deployment. Two scheduled checks deferred on GitHub rate limits. A third failed during repository verification. An editor retry of the existing `syncRelease` function installed both packages and logged `Verified v1.1.0`. | Manual retry through the updater. Trigger schedules and permissions were preserved. Completed can hide a deferral. Confirm the [final verification and installed revision](deployment.md#publish-an-update). |
+
+### Behavior and decisions
 
 - [Archive changes](maintenance.md#archive-logic) cover a Sony sign-in request, Todoist new-device alerts, 24-hour visibility for eligible GitHub run failures and opt-in routine notices. A second GitHub search recovers failures after they age out of the recent-mail window. Conflicting actor headers previously let a bot header hide a human message. The regression test failed before the fix and passed afterward.
 - [Spam timing](maintenance.md#choose-or-change-the-wait) remains seven unchanged days by default. First-scan deletion is a private opt-in for the same six patterns. The synthetic tests exercise both modes, including changes between reads. Neither preview nor a successful release demonstrates a live deletion.
 - Read-only comparisons against authorized mailbox samples informed the rules. Only synthetic fixtures are checked in. Sender queries, snippets and timestamps can differ in a live installation. Validate both the search and the final decision.
 
-**Next check.** Confirm the owner release, its exact source, CI and both installed packages as described in [deployment](deployment.md#publish-an-update). Check the [mail summaries](maintenance.md#read-an-execution) for the expected mode and actions. Leave the scope unchanged if a real example differs from a fixture and investigate the discrepancy first.
+**Patch for v1.1.1.** Raw Gmail subjects can pad a time or date with a second space. The message list collapsed those spaces, so a check based on the list missed the difference. A padded past request failed against v1.1.0. Normalizing whitespace only for class requests restored the expected matches in an authorized read-only comparison. A future class and a weekday mismatch stay visible. All 35 offline tests passed with the extended fixture. No Spam rule changed.
+
+**Next check.** Confirm the archive-only patch against v1.1.0, the installed release and the [mail summaries](maintenance.md#read-an-execution). A daily scan may have already checkpointed the Pacific date. Check the next day before concluding a newly supported class request was missed.
+
+To compare a fresh checkout with v1.1.0, first fetch the earlier tags with the commands below. The first diff here should list only `archive/Code.gs` and `spam/Code.gs`. The second should show only the class whitespace fix at this checkpoint.
+
+```sh
+git fetch --no-tags origin refs/tags/v1.1.0:refs/tags/v1.1.0
+git diff --name-only v1.0.1 v1.1.0 -- archive spam sync
+git diff v1.1.0 origin/main -- archive spam sync
+```
 
 ### Artifact inventory
 

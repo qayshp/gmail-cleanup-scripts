@@ -51,6 +51,8 @@ Create the nested Gmail label `Cleanup/Automated/Routine notices` to opt in. An 
 
 Date rules use `America/Los_Angeles` even across daylight saving changes. Once per Pacific date the script searches those senders without a lower age bound. A request can arrive weeks before its class. Once `noticeDay` records today's successful scan, another preview skips that daily search.
 
+Compare the raw Subject header to the rule when troubleshooting a missed class request. The inbox list can hide repeated spaces around a day or time. The class rule collapses whitespace before matching and still checks the weekday and calendar date. An upgrade does not clear the daily checkpoint.
+
 ### Search windows and recovery
 
 Hour thresholds use Gmail's [internalDate](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages). Searches cover messages crossing each threshold since the last success with three hours of overlap. The first `lastSuccess` and `noticeSuccess` windows start from a checkpoint one week ago. Older mail can be missed. Re-enabling notices resumes from the retained checkpoint.

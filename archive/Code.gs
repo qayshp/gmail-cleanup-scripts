@@ -45,7 +45,9 @@ function classDay_(match) {
 function noticeDue_(rule, subject, snippet, received, now, today) {
   if (!(received > 0 && received <= now)) return false;
   const [delay, , pattern] = rule;
-  const match = subject.trim().match(pattern);
+  // Class requests can pad the day or time with a second space in the raw header.
+  const title = delay === 'class' ? subject.trim().replace(/\s+/g, ' ') : subject.trim();
+  const match = title.match(pattern);
   if (!match || incident_((subject + ' ' + snippet).toLowerCase()) ||
       /\b(?:fraud|declined|denied|failed|blocked|suspicious|unauthorized|unusual|overdue|past due|action (?:required|needed))\b/i.test(subject + ' ' + snippet)) return false;
   if (typeof delay === 'number') return now - received >= delay * HOUR;

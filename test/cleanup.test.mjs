@@ -381,6 +381,9 @@ test('a sub request is revisited after the class date, even when received weeks 
   const request = 'New Sub Request for C1 - CorePower Yoga 1 on Tuesday, Jan 1 2030 1:30PM in Example - 123';
   const rows = [
     mail('past', request, week * 5, sender),
+    mail('padded', request.replace('2030 ', '2030  '), week * 5, sender),
+    mail('padded-future', request.replace('1 2030 ', '8 2030  '), week * 5, sender),
+    mail('weekday', request.replace('Tuesday', 'Monday'), week * 5, sender),
     mail('future', request.replace('Jan 1 ', 'Jan 8 '), week * 5, sender),
     mail('invalid', request.replace('Jan 1 2030', 'Feb 30 2029'), week * 5, sender),
     mail('other', request, week * 5),
@@ -398,7 +401,7 @@ test('a sub request is revisited after the class date, even when received weeks 
   state.now++;
   app.archiveExpired();
   assert.ok(queries.some(q => q.includes(sender) && !q.includes('after:')));
-  assert.deepEqual(state.modified, ['past']);
+  assert.deepEqual(state.modified, ['past', 'padded']);
 });
 
 test('first-scan mode checks all six templates without touching other mail or writing in preview', () => {
