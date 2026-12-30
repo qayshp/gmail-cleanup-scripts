@@ -1,0 +1,84 @@
+name: Mail release
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        default: preview
+        required: true
+        options: [preview, deploy]
+
+permissions:
+  contents: read
+concurrency:
+  group: mail-production
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    if: github.repository == 'qayshp/gmail-cleanup-scripts' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.MAIL_AUTO == 'yes')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: read
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+      tag: ${{ steps.find.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUEST: ${{ inputs.mode || 'auto' }}
+        run: node deploy/release.mjs discover
+
+  apply:
+    needs: discover
+    if: needs.discover.outputs.run == 'true'
+    name: ${{ inputs.mode || 'deploy' }} ${{ needs.discover.outputs.tag }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 100
+    permissions:
+      contents: read
+      statuses: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify and reconcile
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode || 'deploy' }}
+          EXPECTED_TAG: ${{ needs.discover.outputs.tag }}
+          UPDATER_PAUSED: ${{ vars.UPDATER_PAUSED }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          ARCHIVE_SCRIPT_ID: ${{ secrets.ARCHIVE_SCRIPT_ID }}
+          SPAM_SCRIPT_ID: ${{ secrets.SPAM_SCRIPT_ID }}
+        run: node deploy/release.mjs "$MODE"
+
+  record:
+    needs: [discover, apply]
+    if: inputs.mode != 'preview' && needs.apply.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_TAG: ${{ needs.discover.outputs.tag }}
+        run: node deploy/release.mjs record
