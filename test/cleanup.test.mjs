@@ -394,6 +394,8 @@ test('a sub request is revisited after the class date, even when received weeks 
     queries.push(q);
     return q.includes(sender) ? { messages: rows.map(({ id }) => ({ id })) } : {};
   };
+  const summaries = [];
+  app.console = {log(line) { if (line.startsWith('{')) summaries.push(JSON.parse(line)); }};
   state.now = Date.UTC(2030, 0, 2, 8) - 1;
   app.archiveExpired();
   assert.deepEqual(state.modified, []);
@@ -402,6 +404,9 @@ test('a sub request is revisited after the class date, even when received weeks 
   app.archiveExpired();
   assert.ok(queries.some(q => q.includes(sender) && !q.includes('after:')));
   assert.deepEqual(state.modified, ['past', 'padded']);
+  assert.equal(summaries.at(-1).dailyNoticeScan, '2030-01-02');
+  app.archiveExpired();
+  assert.equal(summaries.at(-1).dailyNoticeScan, undefined);
 });
 
 test('first-scan mode checks all six templates without touching other mail or writing in preview', () => {

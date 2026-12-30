@@ -133,9 +133,10 @@ function runArchive_(apply) {
     // A failure left visible today must be found again after the recent-mail window closes.
     if (lastGit) queries.push(windowQuery_(lastGit, now, FAILURE_HOURS, 'from:notifications@github.com subject:"run failed"'));
     const today = noticeLabel ? pacificDay_(now) : '';
+    const dailyScan = noticeLabel && props.getProperty('noticeDay') !== today;
     if (noticeLabel) {
       const lastNotice = Number(props.getProperty('noticeSuccess')) || now - 7 * 24 * HOUR;
-      queries.push(...noticeQueries_(lastNotice, now, props.getProperty('noticeDay') !== today));
+      queries.push(...noticeQueries_(lastNotice, now, dailyScan));
     }
     for (const q of queries) {
       let token;
@@ -197,6 +198,7 @@ function runArchive_(apply) {
       if (noticeLabel) Object.assign(checkpoint, {noticeDay: today, noticeSuccess: String(now)});
       props.setProperties(checkpoint);
     }
+    if (dailyScan) totals.dailyNoticeScan = today;
     console.log(JSON.stringify(totals));
   } finally {
     lock.releaseLock();

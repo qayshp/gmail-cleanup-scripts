@@ -9,7 +9,7 @@ These are **two independent, private Google Apps Script projects**. Install eith
 | [Gmail Delayed Archive](archive/Code.gs) | Archives individual messages and adds a recovery label. Preserves the read state. | `gmail.modify` |
 | [Gmail Spam Cleanup](spam/Code.gs) | Permanently deletes individual messages directly from Spam after final checks. Defaults to seven unchanged days. | Full Gmail access |
 
-An [optional third project](docs/deployment.md) updates both mail projects from stable GitHub releases published by the repository owner. Ordinary pushes and pull requests leave the installed scripts alone. The updater itself is maintained manually.
+An [optional third project](docs/deployment.md) updates both mail projects from stable GitHub releases published by the repository owner. Ordinary pushes and pull requests leave the installed scripts alone. The updater itself is maintained manually. To enable [scheduled rate-limit recovery](docs/deployment.md#scheduled-rate-limits) on an older installation, [upgrade the updater](docs/deployment.md#maintain-the-updater) separately.
 
 > [!WARNING]
 > The spam project is optional. **Deletion is permanent and bypasses Trash.** First-scan mode can delete a new match on the very next hourly run. Other mail stays subject to Gmail's normal 30-day Spam retention. Start with `preview` in each project.

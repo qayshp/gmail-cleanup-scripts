@@ -21,9 +21,9 @@ Open **Executions** as the [trigger creator](https://developers.google.com/apps-
 
 | Summary | Interpretation |
 | --- | --- |
-| Archive | `checked` counts unique IDs before local filters. `codes`, `logins`, `github` and `notices` count messages that would be archived in preview or were archived in a completed live run. |
+| Archive | `checked` counts unique IDs before local filters. `codes`, `logins`, `github` and `notices` count messages that would be archived in preview or were archived in a completed live run. When present, `dailyNoticeScan` gives the Pacific date of the daily search including class requests. Only a live run advances `noticeDay`. |
 | Spam | `mode` reports the timing in use. `listed` counts unique search hits. `matched` counts eligible template matches before the final checks. `due` counts those passing **all** final checks. Preview always reports zero `deleted`. If present, `probed` describes one preview sample. |
-| Updater | `Verified` means the updater recorded the release. `Already installed` can skip reading both projects. A rate-limit warning means the check was deferred. See [deployment behavior](deployment.md#what-gets-replaced). |
+| Updater | `Verified` means the updater recorded the release. `Already installed` can skip reading both projects. Check the final outcome after a rate-limit warning. A cooldown or deferral leaves the release unverified. See [deployment behavior](deployment.md#what-gets-replaced). |
 
 A busy script lock can end a run normally without a summary. Archive self-checks may still print. If the summary is missing, check the overlapping execution and next run before concluding there were zero matches. A failed live run may already have made changes.
 

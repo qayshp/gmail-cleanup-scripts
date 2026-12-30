@@ -243,3 +243,85 @@ test('rate limits defer scheduled runs without writes and repeated failures are 
   assert.equal(kv.THROTTLED,undefined);
   assert.deepEqual(writes,['archive','spam']);
 });
+
+function throttledRun(headers, status=403, stage='/repos/demo/test') {
+  const run=sandbox();
+  const {ctx}=run;
+  const fetch=ctx.UrlFetchApp.fetch;
+  const calls=[], waits=[], warnings=[];
+  let now=1700000000000;
+  ctx.Date=class extends Date { static now(){return now;} };
+  ctx.Utilities.sleep=ms=>{ waits.push(ms); now+=ms; };
+  ctx.console={log(){},warn:m=>warnings.push(m)};
+  ctx.UrlFetchApp.fetch=(url,opts)=>{
+    calls.push(url);
+    if(url.endsWith(stage) && headers.length){
+      const h=headers.shift();
+      return {getResponseCode:()=>status,getAllHeaders:()=>h};
+    }
+    return fetch(url,opts);
+  };
+  return {...run,calls,waits,warnings,tick:ms=>{now+=ms;},scheduled:()=>ctx.syncRelease({triggerUid:'clock'})};
+}
+
+test('scheduled recovery retries only the blocked public read and honors both deadlines',()=>{
+  const r=throttledRun([{'X-RateLimit-Remaining':'0','X-RateLimit-Reset':'1700000040',
+    'Retry-After':'2',secret:'private'}]);
+  r.kv.THROTTLED='2';
+  r.scheduled();
+  assert.deepEqual(r.waits,[41000]);
+  assert.deepEqual(r.warnings.map(JSON.parse),[{stage:'repository',status:403,retryAt:'2023-11-14T22:14:01.000Z'}]);
+  assert.equal(r.calls.filter(u=>u.endsWith('/latest')).length,1);
+  assert.deepEqual(r.writes,['archive','spam']);
+  assert.equal(r.kv.THROTTLED,undefined);
+  assert.ok(r.kv.INSTALLED);
+});
+
+test('long cooldown survives busy and early triggers then clears on scheduled success',()=>{
+  const r=throttledRun([{'retry-after':'4000'}],429,'/releases/latest');
+  r.scheduled();
+  assert.deepEqual(r.waits,[]);
+  assert.equal(r.kv.THROTTLED,'1');
+  r.tick(3600000);
+  r.scheduled();
+  assert.throws(()=>r.ctx.previewSync(),/cooldown/);
+  assert.equal(r.calls.length,1);
+  assert.deepEqual(r.writes,[]);
+  r.tick(401000);
+  const lock=r.ctx.LockService;
+  r.ctx.LockService={getScriptLock:()=>({tryLock:()=>false})};
+  r.scheduled();
+  assert.equal(r.kv.THROTTLED,'1');
+  r.ctx.LockService=lock;
+  r.scheduled();
+  assert.equal(r.kv.RETRY_AT,undefined);
+  assert.equal(r.kv.THROTTLED,undefined);
+  assert.deepEqual(r.writes,['archive','spam']);
+});
+
+test('one retry per run even on raw downloads, with no partial deployment',()=>{
+  const r=throttledRun([{},{}],429,'/spam/Code.gs');
+  r.scheduled();
+  assert.deepEqual(r.waits,[61000]);
+  assert.equal(r.kv.THROTTLED,'1');
+  assert.deepEqual(r.writes,[]);
+  assert.equal(r.kv.INSTALLED,undefined);
+});
+
+test('manual checks, bad timing and ordinary denials never sleep or bypass verification',()=>{
+  const manual=throttledRun([{'Retry-After':'5'}]);
+  assert.throws(()=>manual.ctx.syncRelease(),/rate limit/);
+  assert.deepEqual(manual.waits,[]);
+  assert.equal(manual.kv.RETRY_AT,undefined);
+  const bad=throttledRun([{'Retry-After':'private'}]);
+  bad.scheduled();
+  assert.deepEqual(bad.waits,[]);
+  assert.equal(JSON.parse(bad.warnings[0]).retryAt,'unknown');
+  const denied=throttledRun([{}]);
+  assert.throws(denied.scheduled,/HTTP 403/);
+  assert.equal(denied.kv.THROTTLED,undefined);
+  const changed=throttledRun([{'Retry-After':'3'}],429,'/git/ref/tags/v1.0.0');
+  changed.release.body='Source: '+'c'.repeat(40);
+  assert.throws(changed.scheduled,/source pin/);
+  assert.deepEqual(changed.writes,[]);
+});

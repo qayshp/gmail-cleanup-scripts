@@ -8,7 +8,7 @@ The optional updater uses Google's permission to view and manage Apps Script pro
 
 The updater checks the release link on `github.com`, reads release metadata from `api.github.com` and downloads public source from `raw.githubusercontent.com`. It reads and writes projects using the Google Apps Script API. The updater sends Google authorization only to the Google API. It does not send private script contents, target IDs, email addresses, or mailbox data to GitHub. GitHub receives normal request metadata such as network addresses, public repository paths and potentially the updater's identifier in Google's user agent.
 
-The updater keeps project IDs, repository settings, release identifiers, and file hashes in private Script Properties. It records deployment summaries and errors in Google execution logs. Google manages authorization. The updater does not save access tokens. It does not request a Gmail permission.
+The updater keeps project IDs, repository settings, release identifiers, file hashes, a throttle count and a retry deadline in private Script Properties. Rate-limit diagnostics include a request category, status and retry time. It records deployment summaries and errors in Google execution logs. Google manages authorization. The updater does not save access tokens. It does not request a Gmail permission.
 
 ## Mail projects
 

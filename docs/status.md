@@ -16,6 +16,14 @@ node --test test/cleanup.test.mjs test/sync.test.mjs
 
 Tests run against the **working tree**. If it differs from `origin/main`, record the difference or use a separate clean clone. Check [releases](https://github.com/qayshp/gmail-cleanup-scripts/releases), [issues](https://github.com/qayshp/gmail-cleanup-scripts/issues) and [pull requests](https://github.com/qayshp/gmail-cleanup-scripts/pulls) for changes since the checkpoint. A fork has its own release history.
 
+## Unreleased recovery changes · 2026-12-30 Pacific time
+
+At baseline `7050720`, only `main` existed remotely. No open issues or pull requests. Latest stable v1.1.1 matched the owner, tag and source pin. All three packages matched that tag. [Baseline CI](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52662944956) passed. On Linux with Node 24.22.3 the commands above passed 35 tests before editing and 39 with the changes in this revision. Simulated failures covered retry timing, cooldowns, lock contention, persistent throttling, source checks and recovery. No live rate limit was induced.
+
+The [scheduled retry](deployment.md#scheduled-rate-limits) replaces the diagnostics proposal below and fixes a false counter reset on lock contention. The archive summary identifies the daily scan so a release exercises a real archive update. Mail decisions, Spam and all manifests are unchanged. A private read-only comparison found padded subjects with the expected past and current label states. This cannot prove which execution handled them. The execution dashboard was inaccessible. Current installed hashes, triggers, scheduled results, `noticeDay` and `THROTTLED` remain unverified.
+
+**Pending owner approval and private access.** Verify the existing installation and latest time-driven summaries first, including the Pacific daily checkpoint, counter and effective settings. Compare the updater separately. Follow [manual updater maintenance](deployment.md#maintain-the-updater) before publishing an approved higher stable version. Confirm the exact candidate passed CI. Expect only archive in the change list. Leave deployment to the timer without editor retries. Require a time-driven `Verified` for that release, matching `INSTALLED` SHA and both hashes, cleared retry state, unchanged permissions and one hourly trigger per project. Check both mail previews and subsequent scheduled summaries including the next live daily scan. A clean install without throttling demonstrates unattended delivery only. Live retry recovery additionally requires a throttle followed by scheduled success.
+
 ## Release checkpoint · 2026-12-29 Pacific time
 
 | Component | Evidence | Limits |
@@ -37,9 +45,9 @@ Tests run against the **working tree**. If it differs from `origin/main`, record
 
 **Next check.** Inspect the first [scheduled archive summary](maintenance.md#read-an-execution) after Pacific midnight and confirm `noticeDay` advanced. Compare newly expired and future requests with permission. The daily scan had already run before the patch. Existing misses were archived individually, so they cannot demonstrate the patched scheduled path.
 
-**Proposed improvement.** Record which public request is rate-limited and the advertised retry time without logging URLs, raw headers or private settings. A successful manual sync can leave `THROTTLED` in place until the next successful scheduled run. Confirm it clears then. Keep the repository, release author and source checks intact.
+**Original proposal (implemented above).** Record which public request is rate-limited and the advertised retry time without logging URLs, raw headers or private settings. A successful manual sync can leave `THROTTLED` in place until the next successful scheduled run. Confirm it clears then. Keep the repository, release author and source checks intact.
 
-To compare a fresh checkout, first fetch the earlier tags with the commands below. The first diff here should list only `archive/Code.gs` and `spam/Code.gs`. The second should show only the class whitespace fix. The final diff should be empty at this checkpoint.
+To compare a fresh checkout, first fetch the earlier tags with the commands below. The first diff here should list only `archive/Code.gs` and `spam/Code.gs`. The second should show only the class whitespace fix. The final diff was empty at this historical checkpoint. The unreleased changes above affect archive and sync.
 
 ```sh
 git fetch --no-tags origin refs/tags/v1.1.0:refs/tags/v1.1.0
