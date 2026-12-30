@@ -17,6 +17,10 @@ python3 -B -m unittest discover -s test -p setup_test.py
 
 Tests run against the **working tree**. If it differs from `origin/main`, record the difference or use a separate clean clone. Check [releases](https://github.com/qayshp/gmail-cleanup-scripts/releases), [issues](https://github.com/qayshp/gmail-cleanup-scripts/issues) and [pull requests](https://github.com/qayshp/gmail-cleanup-scripts/pulls) for changes since the checkpoint. A fork has its own release history.
 
+## Optional Cloud authorization fallback · 2026-12-30 Pacific time
+
+The production environment now exists. A read-only check confirmed the expected sole reviewer, self-review setting and main branch restriction. Listing environment secrets returned 403 for the Cloud integration. Their presence and the other setup's completion are unknown. Avoid duplicate authorization. The [private Cloud fallback](actions.md#private-cloud-fallback-for-google-consent) adds a separate Web client path to the original helper. On Linux with Python 3.12, six tests passed against synthetic responses and local HTTP callbacks on the changes based on `b620ea1`. No live consent, secret upload or hosted callback was attempted. First check for completion of the existing setup. If it succeeded, proceed directly to the protected preview.
+
 ## Protected Actions migration · 2026-12-30 Pacific time
 
 This plan supersedes the proposed manual updater upgrade below for the Actions trial. Keep the updater installed. Start with [setup and cutover](actions.md). No production credentials or Google changes were made. Environment creation returned HTTP 403 under the integration. The owner must run the setup helper locally. Do not publish either candidate before the protected preview and updater pause.
