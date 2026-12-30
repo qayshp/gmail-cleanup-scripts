@@ -1,5 +1,7 @@
 name: Mail release
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: '17,47 * * * *'
   workflow_dispatch:
@@ -18,7 +20,7 @@ concurrency:
 
 jobs:
   discover:
-    if: github.repository == 'qayshp/gmail-cleanup-scripts' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.MAIL_AUTO == 'yes')
+    if: github.repository == 'qayshp/gmail-cleanup-scripts' && github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || vars.MAIL_AUTO == 'yes')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -34,12 +36,12 @@ jobs:
       - id: find
         env:
           GH_TOKEN: ${{ github.token }}
-          REQUEST: ${{ inputs.mode || 'auto' }}
+          REQUEST: ${{ github.event_name == 'push' && 'check' || inputs.mode || 'auto' }}
         run: node deploy/release.mjs discover
 
   apply:
     needs: discover
-    if: needs.discover.outputs.run == 'true'
+    if: github.event_name != 'push' && needs.discover.outputs.run == 'true'
     name: ${{ inputs.mode || 'deploy' }} ${{ needs.discover.outputs.tag }}
     runs-on: ubuntu-latest
     environment: production

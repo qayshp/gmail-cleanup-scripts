@@ -117,6 +117,8 @@ export async function main(mode,wait=sleep){
   const {next,prev,index}=await release();
   const expected=next.tag;
   if(mode==='discover'){
+    console.log('Verified stable release',expected,next.sha);
+    if(env.REQUEST==='check') return;
     const preview=env.REQUEST==='preview';
     const run=preview||!!(index&&(env.REQUEST==='deploy'||!await passed(next.sha)));
     appendFileSync(env.GITHUB_OUTPUT,'run='+run+'\ntag='+expected+'\n');
