@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
+import {existsSync,mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {repo,owner,plan,main,install,completed,validate} from '../deploy/release.mjs';
 
 const read=(sha,path)=>execFileSync('git',['show',sha+':'+path],{encoding:'utf8'});
@@ -14,6 +17,8 @@ function release(i){
     published_at:'2026-01-01',body:'Source: '+plan[i][1]};
 }
 const ref=i=>({ref:'refs/tags/'+plan[i][0],object:{type:'commit',sha:plan[i][1]}});
+const ciRun=i=>({head_sha:plan[i][1],head_repository:info,conclusion:'success',status:'completed',
+  event:'push',path:'.github/workflows/test.yml',id:12345});
 test('release gate rejects a fork, foreign author, unpinned source, draft and moved tag',()=>{
   assert.equal(validate(info,release(1),ref(1)).sha,plan[1][1]);
   for(const change of [{author:{id:1}},{body:''},{draft:true},{prerelease:true}]){
@@ -66,7 +71,7 @@ test('simulated GitHub, OAuth, Google reads, writes, retries and status recordin
       if(path.startsWith('/releases/tags/')) return reply(release(index-1));
       if(path.startsWith('/git/ref/tags/')) return reply(ref(plan.findIndex(([tag])=>path.endsWith('/'+tag))));
       if(path.startsWith('/commits/')) return reply({statuses:passed.has(path.split('/')[2])?[{context:'mail/verified',state:'success'}]:[]});
-      if(path.startsWith('/actions/')) return reply({workflow_runs:[{head_sha:plan[index][1],head_repository:info,conclusion:'success'}]});
+      if(path.startsWith('/actions/')) return reply({workflow_runs:[ciRun(index)]});
       if(path.startsWith('/statuses/')) {passed.add(path.split('/')[2]);return reply({});}
       throw Error('unexpected GitHub call');
     }
@@ -98,4 +103,103 @@ test('simulated GitHub, OAuth, Google reads, writes, retries and status recordin
     await main('deploy',async()=>{after=true;});
     assert.deepEqual(writes,[]);
   }
+});
+
+function discovery(t){
+  const dir=mkdtempSync(join(tmpdir(),'mail-discovery-'));
+  const env={...process.env};
+  const summary=join(dir,'summary'),output=join(dir,'output');
+  const state={index:2,passed:[1],ci:ciRun(2),extra:{}};
+  const settings={REQUEST:'auto',GITHUB_REF:'refs/heads/main',GITHUB_REPOSITORY:repo,
+    GITHUB_SHA:'d'.repeat(40),GITHUB_STEP_SUMMARY:summary,GITHUB_OUTPUT:output,
+    GH_TOKEN:'synthetic-token',ARCHIVE_SCRIPT_ID:'synthetic-id',GOOGLE_REFRESH_TOKEN:'private-test'};
+  Object.assign(process.env,settings);
+  t.after(()=>{
+    for(const key of Object.keys(settings)){
+      if(key in env) process.env[key]=env[key];
+      else delete process.env[key];
+    }
+    rmSync(dir,{recursive:true,force:true});
+  });
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    assert.equal(new URL(url).origin,'https://api.github.com');
+    assert.equal(opts.method,undefined);
+    const path=url.slice(('https://api.github.com/repos/'+repo).length);
+    const reply=data=>new Response(JSON.stringify(data));
+    if(!path) return reply(info);
+    if(path==='/git/ref/heads/main') return reply({object:{sha:process.env.GITHUB_SHA}});
+    if(path==='/releases/latest'){
+      const r=release(state.index);
+      return reply({...r,body:r.body+'\n\n![remote](https://untrusted.example/image)\nprivate-test',...state.extra});
+    }
+    if(path==='/releases/tags/'+plan[state.index-1][0]) return reply(release(state.index-1));
+    for(const [i,[tag,sha]] of plan.entries()){
+      if(path==='/git/ref/tags/'+tag) return reply(ref(i));
+      if(path==='/commits/'+sha+'/status') return reply({statuses:state.passed.includes(i)?[{context:'mail/verified',state:'success'}]:[]});
+    }
+    if(path==='/actions/workflows/test.yml/runs?event=push&head_sha='+plan[2][1])
+      return reply({workflow_runs:[state.ci]});
+    throw Error('Unexpected discovery request');
+  });
+  return {summary,output,state};
+}
+
+test('scheduled v1.1.3 discovery shows both exact public package diffs before approval',async t=>{
+  const {summary,output}=discovery(t);
+  await main('discover');
+  const report=readFileSync(summary,'utf8');
+  assert.equal(readFileSync(output,'utf8'),'run=true\ntag=v1.1.3\n');
+  const before=plan[1][1],after=plan[2][1];
+  for(const expected of ['Review production deployment','v1.1.2 → v1.1.3','/releases/tag/v1.1.2',
+    '/releases/tag/v1.1.3','/compare/'+before+'...'+after,'/actions/runs/12345','/commit/'+process.env.GITHUB_SHA,
+    'mail/verified','lightweight tag','No new permissions','gmail.modify','https://mail.google.com/',
+    'Permanent deletion','Paramount+','FIRST_SCAN','seven unchanged days','Colgate','Routine notices',
+    'one-time inbox search','read-back','archiveExpired','cleanSpam']){
+    assert.ok(report.includes(expected),expected);
+  }
+  assert.doesNotMatch(report,/private-test|synthetic-|untrusted\.example|sync\/Code|test\/cleanup|Rehearsal/);
+  const diff=execFileSync('git',['diff','--no-color','--no-ext-diff','--no-textconv',
+    '--src-prefix=a/','--dst-prefix=b/',before,after,'--','archive','spam'],{encoding:'utf8'});
+  assert.ok(diff.includes('a/archive/Code.gs')&&diff.includes('a/spam/Code.gs'));
+  assert.equal(report.split('```diff\n')[1].split('```')[0],diff);
+});
+
+test('main rehearses the pinned follow-up with no job outputs or publication claims',async t=>{
+  const {summary,output,state}=discovery(t);
+  state.index=1;
+  process.env.REQUEST='check';
+  await main('discover');
+  const report=readFileSync(summary,'utf8');
+  assert.match(report,/Rehearsal only · v1.1.2 → v1.1.3/);
+  assert.match(report,/Publication, tag and Source checks for it are still pending/);
+  assert.ok(report.includes(plan[2][1])&&report.includes('a/spam/Code.gs'));
+  assert.doesNotMatch(report,/\/releases\/tag\/v1.1.3|Review production deployment/);
+  assert.ok(!existsSync(output));
+});
+
+test('wrong CI, release drift, missing verification or unwritable summary cannot request approval',async t=>{
+  const {state,output,summary}=discovery(t);
+  for(const invalid of [{head_sha:plan[1][1]},{head_repository:{id:3}},{event:'pull_request'},
+    {path:'other.yml'},{status:'in_progress'},{conclusion:'failure'},{id:'bad'}]){
+    state.ci={...ciRun(2),...invalid};
+    await assert.rejects(main('discover'));
+  }
+  state.ci=ciRun(2);
+  state.extra={body:'Source: '+plan[1][1]};
+  await assert.rejects(main('discover'));
+  state.extra={};
+  state.passed=[];
+  await assert.rejects(main('discover'));
+  state.passed=[1];
+  delete process.env.GITHUB_STEP_SUMMARY;
+  await assert.rejects(main('discover'));
+  assert.ok(!existsSync(output)&&!existsSync(summary));
+});
+
+test('a verified scheduled release does not request another approval or render another diff',async t=>{
+  const {summary,output,state}=discovery(t);
+  state.passed=[1,2];
+  await main('discover');
+  assert.equal(readFileSync(output,'utf8'),'run=false\ntag=v1.1.3\n');
+  assert.ok(!existsSync(summary));
 });

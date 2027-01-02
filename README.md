@@ -23,7 +23,7 @@ An [optional third project](docs/deployment.md) updates both mail projects from 
 | Set up a private copy | [Install from scratch](#install-from-scratch) |
 | Resume development or check what shipped | [Status, evidence and next steps](docs/status.md) → [Contributor and agent guidance](AGENTS.md) |
 | Investigate a missed message or restore mail | [Archive rules](docs/maintenance.md#archive-logic) · [Spam checks](docs/maintenance.md#spam-logic) · [Reading execution results](docs/maintenance.md#read-an-execution) |
-| Review a release or recover a deployment | [Release guide](docs/deployment.md) · [Stop or recover](docs/deployment.md#stop-or-recover) |
+| Review a release or recover a deployment | [Actions review and verification](docs/actions.md#review-a-production-deployment) · [Standalone release guide](docs/deployment.md) · [Stop or recover](docs/deployment.md#stop-or-recover) |
 | Understand data access | [Privacy notice](PRIVACY.md) |
 
 ## What the hourly runs do

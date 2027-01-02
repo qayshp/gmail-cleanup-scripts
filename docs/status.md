@@ -2,7 +2,7 @@
 
 ## Resume from a clean baseline
 
-Start on `main` in a fresh clone, or check the branch and local changes in an existing checkout. Use Git and Node.js 20+ from the repository root. These commands leave the working tree alone. The fetch and remote listing require network access.
+Start on `main` in a full clone, or check the branch and local changes in an existing checkout. Use Git, Node.js 24 and Python 3.10+ from the repository root. These commands leave the working tree alone. The fetch and remote listing require network access.
 
 ```sh
 git status --short --branch
@@ -17,23 +17,41 @@ python3 -B -m unittest discover -s test -p setup_test.py
 
 Tests run against the **working tree**. If it differs from `origin/main`, record the difference or use a separate clean clone. Check [releases](https://github.com/qayshp/gmail-cleanup-scripts/releases), [issues](https://github.com/qayshp/gmail-cleanup-scripts/issues) and [pull requests](https://github.com/qayshp/gmail-cleanup-scripts/pulls) for changes since the checkpoint. A fork has its own release history.
 
-## Optional Cloud authorization fallback · 2026-12-30 Pacific time
+## Scheduled deployment verified · 2027-01-02 Pacific time
+
+Both mail projects now match [v1.1.2](https://github.com/qayshp/gmail-cleanup-scripts/releases/tag/v1.1.2). The owner-published stable release, lightweight tag and source pin agreed on `eb5571449b4a23ea921cb9bbecc4163b46ee3a2e`. [Branch CI](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52727354186) and [tag CI](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52833270546) passed.
+
+- The [protected preview](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52832903305) matched both v1.1.1 packages. The owner reported removing the old `syncRelease` trigger and enabling Actions polling. Keep the standalone updater installed and its trigger off.
+- After production approval, [scheduled Actions run 52872492500](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52872492500) on `9e83601` updated and read back archive only. It confirmed fresh time-driven completions of `archiveExpired` and `cleanSpam`, rechecked both projects and recorded [mail/verified](https://api.github.com/repos/qayshp/gmail-cleanup-scripts/commits/eb5571449b4a23ea921cb9bbecc4163b46ee3a2e/status) at 08:23 UTC on January 2. No manual deployment or retry. The [next scheduled check](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/53265046224) recognized v1.1.2 and skipped deployment and recording.
+- Process completion cannot establish mailbox outcomes. Check [private execution summaries](maintenance.md#read-an-execution), the daily scan, effective notice and Spam settings and trigger counts separately. Actions leaves the standalone updater and its `INSTALLED` and `THROTTLED` records untouched.
+
+**Next release** — The [v1.1.3 candidate](https://github.com/qayshp/gmail-cleanup-scripts/commit/5cdae3c6ba4ec3a013c303f86abaafda16e19f42) changes both mail scripts and preserves both manifests. Its clean checkout passed all 42 tests at that revision on Linux with Node 24.22.3. [Push CI](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52822380838) passed. Only `main` existed remotely at the start of this review, with no open issues or pull requests.
+
+The [pre-approval review](actions.md#review-a-production-deployment) uses public files only. On the changes based on `9e83601`, Linux, Node 24.22.3 and Python 3.12 passed 50 Node tests and six Python tests. The simulated v1.1.3 review matched the complete Git diff for both mail packages. This covers summary generation, not GitHub rendering.
+
+Require passing CI and the Mail release rehearsal on the updated `main` before [publishing the pinned release](actions.md#controlled-cutover). Wait for scheduled discovery and owner review. Require read-back of both changes, fresh hourly completions and `mail/verified` on the candidate commit. Keep `main` stable through verification.
+
+## Historical migration notes · 2026-12-30 Pacific time
+
+The verified cutover above supersedes the pending setup and release steps below. Retain the earlier results for troubleshooting.
+
+### Optional Cloud authorization fallback
 
 The production environment now exists. A read-only check confirmed the expected sole reviewer, self-review setting and main branch restriction. Listing environment secrets returned 403 for the Cloud integration. Their presence and the other setup's completion are unknown. Avoid duplicate authorization. The [private Cloud fallback](actions.md#private-cloud-fallback-for-google-consent) adds a separate Web client path to the original helper. On Linux with Python 3.12, six tests passed against synthetic responses and local HTTP callbacks on the changes based on `b620ea1`. No live consent, secret upload or hosted callback was attempted. First check for completion of the existing setup. If it succeeded, proceed directly to the protected preview.
 
-## Protected Actions migration · 2026-12-30 Pacific time
+### Protected Actions migration
 
 This plan supersedes the proposed manual updater upgrade below for the Actions trial. Keep the updater installed. Start with [setup and cutover](actions.md). No production credentials or Google changes were made. Environment creation returned HTTP 403 under the integration. The owner must run the setup helper locally. Do not publish either candidate before the protected preview and updater pause.
 
 At [4e70c31](https://github.com/qayshp/gmail-cleanup-scripts/commit/4e70c31), [authenticated discovery](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52825313424) verified v1.1.1 on GitHub and skipped both production jobs. Linux, Node 24.22.3 and Python 3.12 passed 46 Node tests and two Python tests. Actionlint 1.7.7 accepted both workflows. Independent reproduction passed and identified a missing self-review check, now covered by the environment test. Simulated OAuth and scheduled runs verified both upgrades and repeat runs without duplicate writes. No live OAuth exchange, protected approval, write or scheduled Google execution has been verified. First require a clean v1.1.1 preview. Then verify v1.1.2 at `eb5571449b4a23ea921cb9bbecc4163b46ee3a2e` before v1.1.3 at `5cdae3c6ba4ec3a013c303f86abaafda16e19f42`.
 
-## Follow-up mail rules · 2026-12-30 Pacific time
+### Follow-up mail rules
 
 **Keep the deployment test pinned.** The approved v1.1.2 candidate is [eb55714](https://github.com/qayshp/gmail-cleanup-scripts/commit/eb5571449b4a23ea921cb9bbecc4163b46ee3a2e), with [passing CI](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52727354186). A simulated scheduled upgrade from v1.1.1 wrote archive only, then skipped the installed tag. No live upgrade or release was observed. Private browser access failed before sign-in. The earlier updater-only plan below is historical. Keep this exact release pin for Actions. Do not publish the follow-up until the scheduled v1.1.2 verification is recorded.
 
 The follow-up changes both mail packages. See [notice searches](maintenance.md#optional-routine-notices) and [Spam checks](maintenance.md#spam-logic). No manifest or updater change. Linux and Node 24.22.3 passed 42 offline tests including the new boundaries, cached misses, both deletion modes and rejection of zero dates. These simulations cannot establish actual query results or live deletion. Before the next approved release verify both package diffs, CI and effective private settings. Expect both packages to change. Check the one-time inbox search, subsequent normal windows, protected messages and final execution summaries. Never force a deletion for testing.
 
-## Unreleased recovery changes · 2026-12-30 Pacific time
+### Recovery changes before publication
 
 At baseline `7050720`, only `main` existed remotely. No open issues or pull requests. Latest stable v1.1.1 matched the owner, tag and source pin. All three packages matched that tag. [Baseline CI](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52662944956) passed. On Linux with Node 24.22.3 the commands above passed 35 tests before editing and 40 with the changes in this revision. A fresh reader reproduced 39 passes at [225fc61](https://github.com/qayshp/gmail-cleanup-scripts/actions/runs/52727203275) and identified a missing reset case. The additional test verifies that a valid companion deadline survives incomplete timing. Simulated failures covered retry timing, cooldowns, lock contention, persistent throttling, source checks and recovery. No live rate limit was induced.
 
@@ -125,10 +143,10 @@ The new warning and search cases failed against the previous archive code and pa
 
 **For the next rule change**, add a representative synthetic match and a near miss. If a suitable real example is available with permission, check the [search terms and classifier](maintenance.md#archive-logic) separately. Verify the intended example reaches the rule at its age threshold and the near miss stays visible. Keep private message details out of the repository.
 
-**For the next release**, compare both mail projects to the installed version, verify CI for the exact commit and follow the [release guide](deployment.md#publish-an-update). Check the time-driven execution for the final `Verified` line. The changes list is written before any project update.
+**For the next release**, compare both mail projects to the installed version, verify CI for the exact commit and follow the [protected Actions guide](actions.md#controlled-cutover). For installations using the [standalone updater](deployment.md#publish-an-update), check the time-driven execution for the final `Verified` line. Its changes list is written before any project update.
 
 ## What requires private access
 
 Code review, documentation and [offline tests](../README.md#test-and-maintain) need no mailbox or special hardware. For a real installation, ask the owner to check [My Projects](https://script.google.com/home) in the trigger creator's account or provide a sanitized outcome. Keep IDs, properties, logs, message data and credentials private. See [data handling](../PRIVACY.md).
 
-Compare the actual projects with their respective revisions. The updater's `INSTALLED` record describes the mail pair only. Verify the updater's own source and manifest separately using [the manual procedure](deployment.md#maintain-the-updater). For any change, follow the [contributor checklist](../AGENTS.md#before-handing-off).
+Compare the actual projects with their respective revisions. The standalone updater's `INSTALLED` record can be stale after Actions deploys. Verify the updater's own source and manifest separately using [the manual procedure](deployment.md#maintain-the-updater). For any change, follow the [contributor checklist](../AGENTS.md#before-handing-off).

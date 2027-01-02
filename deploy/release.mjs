@@ -4,6 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {runInNewContext} from 'node:vm';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
+import {review} from './review.mjs';
 
 export const repo='qayshp/gmail-cleanup-scripts';
 export const owner=714080;
@@ -86,6 +87,30 @@ async function passed(sha){
   const data=await github('/commits/'+sha+'/status');
   return data.statuses.some(s=>s.context===context&&s.state==='success');
 }
+async function exactCI(sha){
+  const ci=await github('/actions/workflows/test.yml/runs?event=push&head_sha='+sha);
+  const run=ci.workflow_runs.find(r=>r.head_sha===sha&&r.head_repository?.id===1514464066&&
+    r.event==='push'&&r.status==='completed'&&r.conclusion==='success'&&
+    r.path==='.github/workflows/test.yml'&&Number.isSafeInteger(r.id)&&r.id>0);
+  check(run);
+  return run.id;
+}
+async function deploymentChecks({prev,next,index}){
+  stage='ordered release and CI checks';
+  check(index>0);
+  if(index>1) check(await passed(prev.sha));
+  for(const [,sha] of plan.slice(index+1)) check(!await passed(sha));
+  return exactCI(next.sha);
+}
+async function summarize(pair,rehearsal=false){
+  const ci=await deploymentChecks(pair);
+  stage='public deployment review';
+  const {prev,next,index}=pair;
+  const packages=targets.map(t=>({folder:t.folder,before:source(prev.sha,t),after:source(next.sha,t)}));
+  const summary=review({repo,prev,next,workflow:env.GITHUB_SHA,ci,packages,rehearsal,previousVerified:index>1});
+  appendFileSync(env.GITHUB_STEP_SUMMARY,summary);
+  console.log(rehearsal?'Rehearsed':'Prepared review for',prev.tag,'to',next.tag,'with CI',ci);
+}
 function google(){
   const ids=targets.map(t=>env[t.key]);
   check(ids.every(id=>/^[\w-]{30,150}$/.test(id||''))&&ids[0]!==ids[1]);
@@ -114,13 +139,23 @@ function google(){
 }
 export async function main(mode,wait=sleep){
   check(env.GITHUB_REPOSITORY===repo&&env.GITHUB_REF==='refs/heads/main');
-  const {next,prev,index}=await release();
+  const pair=await release();
+  const {next,prev,index}=pair;
   const expected=next.tag;
   if(mode==='discover'){
     console.log('Verified stable release',expected,next.sha);
-    if(env.REQUEST==='check') return;
+    if(env.REQUEST==='check'){
+      // Exercise the next pinned candidate on main without publishing any job outputs.
+      const candidate=plan[index+1];
+      if(candidate&&(!index||await passed(next.sha))){
+        const [tag,sha]=candidate;
+        await summarize({prev:next,next:{tag,sha},index:index+1},true);
+      }
+      return;
+    }
     const preview=env.REQUEST==='preview';
     const run=preview||!!(index&&(env.REQUEST==='deploy'||!await passed(next.sha)));
+    if(run&&!preview) await summarize(pair);
     appendFileSync(env.GITHUB_OUTPUT,'run='+run+'\ntag='+expected+'\n');
     return;
   }
@@ -133,10 +168,7 @@ export async function main(mode,wait=sleep){
   const live=mode==='deploy';
   if(live){
     check(index>0&&env.UPDATER_PAUSED==='yes');
-    if(index>1) check(await passed(prev.sha));
-    for(const [,sha] of plan.slice(index+1)) check(!await passed(sha));
-    const ci=await github('/actions/workflows/test.yml/runs?event=push&head_sha='+next.sha);
-    check(ci.workflow_runs.some(r=>r.head_sha===next.sha&&r.conclusion==='success'&&r.head_repository.id===1514464066));
+    await deploymentChecks(pair);
   }
   const api=google();
   api.guard=async()=>check(equal((await release()).next,next));
